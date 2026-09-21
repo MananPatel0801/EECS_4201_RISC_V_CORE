@@ -1,0 +1,19 @@
+# Verilator / simulation artifacts
+verif/obj_dir*/
+verif/Sim/
+verif/_results.txt
+verif/sim_out.tmp
+*.vcd
+*.fst
+
+# Synthesis outputs (yosys)
+synth.v
+synth.json
+rv_core_show*.dot
+rv_core_show*.svg
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+*.swp

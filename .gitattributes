@@ -1,0 +1,13 @@
+# Normalize line endings for source so Windows/Mac/Linux teammates don't create noisy diffs
+* text=auto
+*.sv    text eol=lf
+*.svh   text eol=lf
+*.cpp   text eol=lf
+*.md    text eol=lf
+*.ys    text eol=lf
+Makefile text eol=lf
+
+# Provided test programs and the cell library: never touch
+verif/tests/** -text
+synthesis/sky130nm.lib -text
+*.gtkw -text
