@@ -146,9 +146,14 @@ module rv_core #(
     // Logic hole 5 (LH5): Complete the logic to determine the inputs to the ALU
     //                     alu_A, mux_B, alu_B
 
-    assign alu_A = /* LH5??? */
-    assign mux_B = /* LH5??? */
-    assign alu_B = /* LH5??? */
+    // rs1sel: 0 -> rs1 register data, 1 -> PC (JAL / AUIPC target math)
+    assign alu_A = c_rs1sel ? d_pc : r_rs1data;
+    // mux_B always carries the raw rs2 register value: the ALU may or may
+    // not use it (see rs2sel below), but the memory stage always needs it
+    // as the store data for S-type instructions.
+    assign mux_B = r_rs2data;
+    // rs2sel: 0 -> rs2 register data, 1 -> immediate
+    assign alu_B = c_rs2sel ? d_imm : mux_B;
 
     // Logic hole 6 (LH6): Please see execute.sv for details on LH6
     // Execute instantiation
