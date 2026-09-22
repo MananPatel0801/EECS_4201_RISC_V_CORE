@@ -57,11 +57,79 @@ assign immsel_o = !(opcode_i == `R_TYPE);
 
 logic is_jump;
 assign is_jump = (opcode_i == `J_TYPE) || (opcode_i == `I_TYPE_JALR);
-/* LH4??? */
+
+// pcsel_o: take the jump/branch target next cycle. Unconditional for
+// JAL/JALR (is_jump); conditional branches are resolved at runtime via
+// brtaken_o from the execute stage (see rv_core.sv LH1).
+assign pcsel_o = is_jump;
+// rs1sel_o: alu_A = PC instead of rs1 data. Needed for JAL and AUIPC,
+// which both compute pc + imm. JALR needs rs1 + imm, so it stays 0.
+assign rs1sel_o = (opcode_i == `J_TYPE) || (opcode_i == `U_TYPE_AUIPC);
+// rs2sel_o: alu_B = immediate instead of rs2 data. R-type and branches
+// need the real rs2 value (arithmetic / comparison), everything else
+// that reaches the ALU needs the immediate.
+assign rs2sel_o = !(opcode_i == `R_TYPE) && !(opcode_i == `B_TYPE);
+// regwren_o: every opcode writes rd except stores and branches.
+assign regwren_o = !(opcode_i == `S_TYPE) && !(opcode_i == `B_TYPE);
 
   always_comb begin
     case (opcode_i)
-      /* LH4??? */
+      `R_TYPE: begin
+        wbsel_o = `WB_ALU;
+        case (funct3_i)
+          `F3_ADD: alusel_o = (funct7_i == `F7_SUB) ? `ALU_SUB : `ALU_ADD;
+          `F3_SLEFT: alusel_o = `ALU_SLL;
+          `F3_SRIGHT: alusel_o = (funct7_i == `F7_SRA) ? `ALU_SRA : `ALU_SRL;
+          `F3_SLT: alusel_o = `ALU_SLT;
+          `F3_SLTU: alusel_o = `ALU_SLTU;
+          `F3_XOR: alusel_o = `ALU_XOR;
+          `F3_OR: alusel_o = `ALU_OR;
+          `F3_AND: alusel_o = `ALU_AND;
+          default: alusel_o = `ALU_NOP;
+        endcase
+      end
+      `I_TYPE: begin
+        wbsel_o = `WB_ALU;
+        case (funct3_i)
+          `F3_ADD: alusel_o = `ALU_ADD;
+          `F3_SLEFT: alusel_o = `ALU_SLL;
+          `F3_SRIGHT: alusel_o = (funct7_i == `F7_SRA) ? `ALU_SRA : `ALU_SRL;
+          `F3_SLT: alusel_o = `ALU_SLT;
+          `F3_SLTU: alusel_o = `ALU_SLTU;
+          `F3_XOR: alusel_o = `ALU_XOR;
+          `F3_OR: alusel_o = `ALU_OR;
+          `F3_AND: alusel_o = `ALU_AND;
+          default: alusel_o = `ALU_NOP;
+        endcase
+      end
+      `I_TYPE_L: begin
+        wbsel_o = `WB_MEM;
+        alusel_o = `ALU_ADD;
+      end
+      `I_TYPE_JALR: begin
+        wbsel_o = `WB_PC4;
+        alusel_o = `ALU_ADD;
+      end
+      `S_TYPE: begin
+        wbsel_o = `WB_ALU;
+        alusel_o = `ALU_ADD;
+      end
+      `B_TYPE: begin
+        wbsel_o = `WB_ALU;
+        alusel_o = `ALU_ADD;
+      end
+      `J_TYPE: begin
+        wbsel_o = `WB_PC4;
+        alusel_o = `ALU_ADD;
+      end
+      `U_TYPE_LUI: begin
+        wbsel_o = `WB_IMM;
+        alusel_o = `ALU_NOP;
+      end
+      `U_TYPE_AUIPC: begin
+        wbsel_o = `WB_ALU;
+        alusel_o = `ALU_ADD;
+      end
       default: begin
         wbsel_o = `WB_ALU;
         alusel_o = `ALU_NOP;
