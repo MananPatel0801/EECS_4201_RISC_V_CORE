@@ -28,6 +28,7 @@ module rv_core #(
     logic [DWIDTH-1:0] f_insn;
     logic pc_en;
     logic stall, flush;
+    logic jump_branch;
 
     // stall and flush logic instantiation
     // For stage 1, you do not need to modify this
@@ -49,7 +50,7 @@ module rv_core #(
         .rst(reset),
         .next_pc_i(f_pc),
         .pc_en_i(1'b1),
-        .jump_branch_i(/*LH1???*/),
+        .jump_branch_i(jump_branch),
         .pc_o(pc),
         .insn_o()
     );
@@ -146,9 +147,14 @@ module rv_core #(
     // Logic hole 5 (LH5): Complete the logic to determine the inputs to the ALU
     //                     alu_A, mux_B, alu_B
 
-    assign alu_A = /* LH5??? */
-    assign mux_B = /* LH5??? */
-    assign alu_B = /* LH5??? */
+    // rs1sel: 0 -> rs1 register data, 1 -> PC (JAL / AUIPC target math)
+    assign alu_A = c_rs1sel ? d_pc : r_rs1data;
+    // mux_B always carries the raw rs2 register value: the ALU may or may
+    // not use it (see rs2sel below), but the memory stage always needs it
+    // as the store data for S-type instructions.
+    assign mux_B = r_rs2data;
+    // rs2sel: 0 -> rs2 register data, 1 -> immediate
+    assign alu_B = c_rs2sel ? d_imm : mux_B;
 
     // Logic hole 6 (LH6): Please see execute.sv for details on LH6
     // Execute instantiation
@@ -167,6 +173,13 @@ module rv_core #(
       .res_o(e_res),
       .brtaken_o(e_brtaken)
     );
+
+    // Logic hole 1 (LH1) completion: jump_branch is asserted for
+    // unconditional jumps (JAL/JALR, via c_pcsel) or a taken conditional
+    // branch (e_brtaken). When asserted, e_res (pc+imm for branches/JAL,
+    // rs1+imm for JALR) is the next PC; fetch adds +4 on its own otherwise.
+    assign jump_branch = c_pcsel || e_brtaken;
+    assign f_pc = jump_branch ? e_res : pc;
 
     // ---------- MEMORY STAGE ---------- //
     logic insn_en;

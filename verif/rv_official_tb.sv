@@ -20,12 +20,15 @@ module rv_official_tb;
    localparam int DWIDTH = 32;
    localparam int AWIDTH = 32;
 
+   logic hut_busy;
+
    rv_core #(
       .AWIDTH(AWIDTH),
       .DWIDTH(DWIDTH)
    ) hut (
       .clk(clk),
-      .reset(rst)
+      .reset(rst),
+      .busy(hut_busy)
    );
 
    
