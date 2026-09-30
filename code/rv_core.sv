@@ -1,7 +1,20 @@
 /*
  * Module: rv_core
  *
- * Description: Top level module that will contain sub-module instantiations.
+ * Description: Top level module for the 5-stage in-order pipelined RV32I
+ * core (Stage 2). The five stages are Fetch (F), Decode (D), eXecute (X),
+ * Memory (M) and Writeback (W). Pipeline registers between stages are
+ * named after the two stages they sit between, e.g. f_d_* is the F/D
+ * (IF/ID) register and its outputs feed the Decode stage.
+ *
+ * Hazards are handled by:
+ * 1) hazard_unit: detects a load-use hazard and a writeback/decode
+ *    same-cycle hazard, either of which stalls fetch/decode for one cycle.
+ * 2) forwarding_unit: forwards ALU/store-data results from the memory and
+ *    writeback stages back into execute (and, for store data, into memory)
+ *    so that most RAW hazards resolve without stalling.
+ * 3) stall_flush_logic: turns the hazard signals and a resolved
+ *    branch/jump into pc_en/stall/flush.
  *
  * Inputs:
  * 1) clk
@@ -19,26 +32,36 @@ module rv_core #(
   output logic busy
 );
 
-    // ---------- FETCH STAGE ----------- //
-    // Logic hole 1 (LH1) : In fetch, determining next PC on a jump/branch
-    //               that will feed into jump_branch_i port in fetch module.
-    //               No changes are necessary in fetch logic (fetch.sv)
-    // fetch signals
-    logic [AWIDTH-1:0] f_pc, pc;
-    logic [DWIDTH-1:0] f_insn;
-    logic pc_en;
-    logic stall, flush;
+    // ---------- HAZARD / FORWARD / CONTROL SIGNALS ---------- //
+    // hazard_unit and forwarding_unit are instantiated further down (after
+    // the pipeline registers they read from are declared), but their
+    // outputs are declared here since fetch/F-D/D-X below all consume them.
+    // wb_data and x_m_wbval are likewise declared here even though they're
+    // only driven near the writeback/memory stages further down, because
+    // execute's forwarding mux (also below) needs them a few lines earlier
+    // than they're otherwise declared.
+    logic stall, flush, pc_en;
     logic jump_branch;
+    logic load_use, wb_d_haz;
+    logic mx_bypass_rs1, mx_bypass_rs2;
+    logic wx_bypass_rs1, wx_bypass_rs2;
+    logic wm_bypass;
+    logic [DWIDTH-1:0] wb_data;
+    logic [DWIDTH-1:0] x_m_wbval;
 
     // stall and flush logic instantiation
-    // For stage 1, you do not need to modify this
     stall_flush_logic stall_flush (
-        .hazard_i(1'b0),
+        .hazard_i(load_use || wb_d_haz),
         .br_jump_i(jump_branch),
         .pc_en_o(pc_en),
         .stall_o(stall),
         .flush_o(flush)
     );
+
+    // ---------- FETCH STAGE ----------- //
+    // fetch signals
+    logic [AWIDTH-1:0] f_pc, pc;
+    logic [DWIDTH-1:0] f_insn;
 
     // fetch instantiation
     fetch #(
@@ -49,11 +72,29 @@ module rv_core #(
         .clk(clk),
         .rst(reset),
         .next_pc_i(f_pc),
-        .pc_en_i(1'b1),
+        .pc_en_i(pc_en),
         .jump_branch_i(jump_branch),
         .pc_o(pc),
         .insn_o()
     );
+
+    // ---------- F/D PIPELINE REGISTER ---------- //
+    logic [AWIDTH-1:0] f_d_pc;
+    logic [DWIDTH-1:0] f_d_insn;
+
+    // On flush, squash the instruction fetched right after the
+    // branch/jump into a bubble. While stalling, hold the current
+    // instruction so decode can be retried once the hazard clears.
+    always_ff @(posedge clk) begin
+        if (reset || flush) begin
+            f_d_pc   <= '0;
+            f_d_insn <= `NOP;
+        end
+        else if (!stall) begin
+            f_d_pc   <= f_pc;
+            f_d_insn <= f_insn;
+        end
+    end
 
     // ---------- DECODE STAGE ---------- //
     // decode signals
@@ -63,15 +104,13 @@ module rv_core #(
     logic [4:0] d_rs2;
     logic [6:0] d_funct7;
     logic [2:0] d_funct3;
-    logic [4:0] d_shamt;
     logic [DWIDTH-1:0] d_imm;
     logic [DWIDTH-1:0] d_insn;
     logic [AWIDTH-1:0] d_pc;
 
-    assign d_insn = f_insn;
-    assign d_pc = pc;
+    assign d_insn = f_d_insn;
+    assign d_pc = f_d_pc;
 
-    // Logic hole 2 (LH2): Please see decode.sv for details on LH2
     // decode instantiation
     decode #(
         .AWIDTH(32),
@@ -89,16 +128,14 @@ module rv_core #(
         .rs2_o(d_rs2),
         .funct7_o(d_funct7),
         .funct3_o(d_funct3),
-        .shamt_o(d_shamt),
-        .imm_o(d_imm)
+        .shamt_o(),
+        .imm_o()
     );
 
     // immediate generator signals
     logic [DWIDTH - 1:0] igen_imm;
     assign d_imm = igen_imm;
-    assign d_shamt = igen_imm[4:0];
 
-    // Logic hole 3 (LH3): Please see igen.sv for details on LH3
     // immediate generator instantiation
     igen #(
         .DWIDTH(32)
@@ -109,10 +146,8 @@ module rv_core #(
     );
 
     // ---------- CONTROL --------------- //
-    // Logic hole 4 (LH4): Please see control.sv for details on LH4
     // control signals
     wire c_pcsel;
-    wire c_immsel;
     wire c_regwren;
     wire c_rs1sel;
     wire c_rs2sel;
@@ -129,7 +164,7 @@ module rv_core #(
         .funct7_i(d_funct7),
         .funct3_i(d_funct3),
         .pcsel_o(c_pcsel),
-        .immsel_o(c_immsel),
+        .immsel_o(),
         .regwren_o(c_regwren),
         .rs1sel_o(c_rs1sel),
         .rs2sel_o(c_rs2sel),
@@ -139,58 +174,205 @@ module rv_core #(
         .alusel_o(c_alusel)
     );
 
+    // register file read for this cycle's decode-stage instruction
+    logic [DWIDTH - 1:0] r_rs1data, r_rs2data;
+
+    // ---------- D/X PIPELINE REGISTER (data path) ---------- //
+    logic [AWIDTH-1:0] d_x_pc;
+    logic [DWIDTH-1:0] d_x_insn;
+    logic [6:0] d_x_opcode;
+    logic [4:0] d_x_rd, d_x_rs1, d_x_rs2;
+    logic [6:0] d_x_funct7;
+    logic [2:0] d_x_funct3;
+    logic [DWIDTH-1:0] d_x_imm;
+    logic [DWIDTH-1:0] d_x_rs1data, d_x_rs2data;
+
+    // A load-use or writeback/decode hazard stalls decode, and a flush
+    // squashes the instruction decode just saw: either way, execute gets a
+    // bubble next cycle instead of this cycle's decoded instruction.
+    always_ff @(posedge clk) begin
+        if (reset || flush || stall) begin
+            d_x_pc      <= '0;
+            d_x_insn    <= `NOP;
+            d_x_opcode  <= '0;
+            d_x_rd      <= '0;
+            d_x_rs1     <= '0;
+            d_x_rs2     <= '0;
+            d_x_funct7  <= '0;
+            d_x_funct3  <= '0;
+            d_x_imm     <= '0;
+            d_x_rs1data <= '0;
+            d_x_rs2data <= '0;
+        end
+        else begin
+            d_x_pc      <= d_pc;
+            d_x_insn    <= d_insn;
+            d_x_opcode  <= d_opcode;
+            d_x_rd      <= d_rd;
+            d_x_rs1     <= d_rs1;
+            d_x_rs2     <= d_rs2;
+            d_x_funct7  <= d_funct7;
+            d_x_funct3  <= d_funct3;
+            d_x_imm     <= d_imm;
+            d_x_rs1data <= r_rs1data;
+            d_x_rs2data <= r_rs2data;
+        end
+    end
+
+    // ---------- D/X PIPELINE REGISTER (control path) ---------- //
+    logic d_x_pcsel, d_x_rs1sel, d_x_rs2sel;
+    logic d_x_regwren, d_x_memren, d_x_memwren;
+    logic [1:0] d_x_wbsel;
+    logic [3:0] d_x_alusel;
+
+    always_ff @(posedge clk) begin
+        if (reset || flush || stall) begin
+            d_x_pcsel   <= 1'b0;
+            d_x_rs1sel  <= 1'b0;
+            d_x_rs2sel  <= 1'b0;
+            d_x_regwren <= 1'b0;
+            d_x_memren  <= 1'b0;
+            d_x_memwren <= 1'b0;
+            d_x_wbsel   <= '0;
+            d_x_alusel  <= `ALU_NOP;
+        end
+        else begin
+            d_x_pcsel   <= c_pcsel;
+            d_x_rs1sel  <= c_rs1sel;
+            d_x_rs2sel  <= c_rs2sel;
+            d_x_regwren <= c_regwren;
+            d_x_memren  <= c_memren;
+            d_x_memwren <= c_memwren;
+            d_x_wbsel   <= c_wbsel;
+            d_x_alusel  <= c_alusel;
+        end
+    end
+
     // ---------- EXECUTE STAGE --------- //
     // execute signals
     logic [DWIDTH - 1:0] alu_A, alu_B, mux_B, e_res;
     logic e_brtaken;
+    logic [DWIDTH-1:0] forwarded_rs1, forwarded_rs2;
 
-    // Logic hole 5 (LH5): Complete the logic to determine the inputs to the ALU
-    //                     alu_A, mux_B, alu_B
+    // Forward the freshest available copy of rs1/rs2: memory stage (most
+    // recent) beats writeback beats the raw value read back in decode.
+    // mx_bypass forwards x_m_wbval rather than the raw ALU result x_m_res:
+    // for LUI/JAL/JALR the register actually gets the immediate/pc+4, not
+    // res_o, so the forwarded copy has to agree with what writeback will
+    // eventually commit.
+    assign forwarded_rs1 = mx_bypass_rs1 ? x_m_wbval :
+                            wx_bypass_rs1 ? wb_data : d_x_rs1data;
+    assign forwarded_rs2 = mx_bypass_rs2 ? x_m_wbval :
+                            wx_bypass_rs2 ? wb_data : d_x_rs2data;
 
     // rs1sel: 0 -> rs1 register data, 1 -> PC (JAL / AUIPC target math)
-    assign alu_A = c_rs1sel ? d_pc : r_rs1data;
-    // mux_B always carries the raw rs2 register value: the ALU may or may
+    assign alu_A = d_x_rs1sel ? d_x_pc : forwarded_rs1;
+    // mux_B always carries the (forwarded) rs2 value: the ALU may or may
     // not use it (see rs2sel below), but the memory stage always needs it
     // as the store data for S-type instructions.
-    assign mux_B = r_rs2data;
+    assign mux_B = forwarded_rs2;
     // rs2sel: 0 -> rs2 register data, 1 -> immediate
-    assign alu_B = c_rs2sel ? d_imm : mux_B;
+    assign alu_B = d_x_rs2sel ? d_x_imm : mux_B;
 
-    // Logic hole 6 (LH6): Please see execute.sv for details on LH6
     // Execute instantiation
     alu #(
       .DWIDTH(DWIDTH),
       .AWIDTH(AWIDTH)
     ) e_alu1 (
-      .pc_i(d_pc),
+      .pc_i(d_x_pc),
       .rs1_i(alu_A),
       .rs2_i(alu_B),
-      .funct3_i(d_funct3),
-      .funct7_i(d_funct7),
-      .opcode_i(d_opcode),
-      .imm_i(d_imm),
-      .alusel_i(c_alusel),
+      .funct3_i(d_x_funct3),
+      .funct7_i(d_x_funct7),
+      .opcode_i(d_x_opcode),
+      .imm_i(d_x_imm),
+      .alusel_i(d_x_alusel),
       .res_o(e_res),
       .brtaken_o(e_brtaken)
     );
 
-    // Logic hole 1 (LH1) completion: jump_branch is asserted for
-    // unconditional jumps (JAL/JALR, via c_pcsel) or a taken conditional
-    // branch (e_brtaken). When asserted, e_res (pc+imm for branches/JAL,
+    // jump_branch is asserted for unconditional jumps (JAL/JALR, via
+    // d_x_pcsel) or a taken conditional branch (e_brtaken), both resolved
+    // here in execute. When asserted, e_res (pc+imm for branches/JAL,
     // rs1+imm for JALR) is the next PC; fetch adds +4 on its own otherwise.
-    assign jump_branch = c_pcsel || e_brtaken;
+    assign jump_branch = d_x_pcsel || e_brtaken;
     assign f_pc = jump_branch ? e_res : pc;
 
+    // Writeback-selected value, resolved one stage early so mx_bypass can
+    // forward the value that will actually land in the register file for
+    // wbsel choices other than WB_ALU (WB_MEM/load is never forwarded this
+    // way: the load-use hazard always stalls that case instead).
+    logic [DWIDTH-1:0] ex_wbval;
+    assign ex_wbval = (d_x_wbsel == `WB_IMM) ? d_x_imm :
+                       (d_x_wbsel == `WB_PC4) ? (d_x_pc + 32'd4) : e_res;
+
+    // ---------- X/M PIPELINE REGISTER (data path) ---------- //
+    logic [AWIDTH-1:0] x_m_pc;
+    logic [DWIDTH-1:0] x_m_insn;
+    logic [DWIDTH-1:0] x_m_res;
+    logic [DWIDTH-1:0] x_m_rs2data;
+    logic [4:0] x_m_rd, x_m_rs2;
+    logic [2:0] x_m_funct3;
+    logic [DWIDTH-1:0] x_m_imm;
+
+    // A bubble in execute (regwren/memren/memwren all clear, rd/pc all
+    // zero) flows straight through: nothing extra to squash here.
+    always_ff @(posedge clk) begin
+        if (reset) begin
+            x_m_pc      <= '0;
+            x_m_insn    <= `NOP;
+            x_m_res     <= '0;
+            x_m_wbval   <= '0;
+            x_m_rs2data <= '0;
+            x_m_rd      <= '0;
+            x_m_rs2     <= '0;
+            x_m_funct3  <= '0;
+            x_m_imm     <= '0;
+        end
+        else begin
+            x_m_pc      <= d_x_pc;
+            x_m_insn    <= d_x_insn;
+            x_m_res     <= e_res;
+            x_m_wbval   <= ex_wbval;
+            x_m_rs2data <= mux_B;
+            x_m_rd      <= d_x_rd;
+            x_m_rs2     <= d_x_rs2;
+            x_m_funct3  <= d_x_funct3;
+            x_m_imm     <= d_x_imm;
+        end
+    end
+
+    // ---------- X/M PIPELINE REGISTER (control path) ---------- //
+    logic x_m_regwren, x_m_memren, x_m_memwren;
+    logic [1:0] x_m_wbsel;
+
+    always_ff @(posedge clk) begin
+        if (reset) begin
+            x_m_regwren <= 1'b0;
+            x_m_memren  <= 1'b0;
+            x_m_memwren <= 1'b0;
+            x_m_wbsel   <= '0;
+        end
+        else begin
+            x_m_regwren <= d_x_regwren;
+            x_m_memren  <= d_x_memren;
+            x_m_memwren <= d_x_memwren;
+            x_m_wbsel   <= d_x_wbsel;
+        end
+    end
+
     // ---------- MEMORY STAGE ---------- //
-    logic insn_en;
     logic [DWIDTH-1:0] m_data_o;
     logic [DWIDTH-1:0] mem_data;
 
-    // Read instruction from memory only if no reset.
-    assign insn_en = 1'b1;
-    assign mem_data = mux_B;
+    // Store data may still be stale if writeback is committing the same
+    // register this very cycle (the producer was immediately ahead of the
+    // store), so give writeback's value one last chance to override it.
+    assign mem_data = wm_bypass ? wb_data : x_m_rs2data;
 
-    // Memory instantiation
+    // Memory instantiation. Also services this cycle's instruction fetch
+    // (pc_i) alongside the memory stage's load/store (addr_i): the two
+    // are independent read/write ports on the same backing array.
     memory #(
         .AWIDTH(32),
         .DWIDTH(32),
@@ -200,37 +382,106 @@ module rv_core #(
         .clk(clk),
         .rst(reset),
         .pc_i(pc),
-        .addr_i(e_res),
+        .addr_i(x_m_res),
         .data_i(mem_data),
-        .funct3_i(d_funct3),
-        .memren_i(c_memren),
-        .memwren_i(c_memwren),
-        .insnen_i(insn_en),
+        .funct3_i(x_m_funct3),
+        .memren_i(x_m_memren),
+        .memwren_i(x_m_memwren),
+        .insnen_i(1'b1),
         .insn_o(f_insn),
         .data_o(m_data_o)
     );
 
+    // ---------- M/W PIPELINE REGISTER (data path) ---------- //
+    logic [AWIDTH-1:0] m_w_pc;
+    logic [DWIDTH-1:0] m_w_insn;
+    logic [DWIDTH-1:0] m_w_data;
+    logic [DWIDTH-1:0] m_w_res;
+    logic [4:0] m_w_rd;
+    logic [DWIDTH-1:0] m_w_imm;
+
+    always_ff @(posedge clk) begin
+        if (reset) begin
+            m_w_pc   <= '0;
+            m_w_insn <= `NOP;
+            m_w_data <= '0;
+            m_w_res  <= '0;
+            m_w_rd   <= '0;
+            m_w_imm  <= '0;
+        end
+        else begin
+            m_w_pc   <= x_m_pc;
+            m_w_insn <= x_m_insn;
+            m_w_data <= m_data_o;
+            m_w_res  <= x_m_res;
+            m_w_rd   <= x_m_rd;
+            m_w_imm  <= x_m_imm;
+        end
+    end
+
+    // ---------- M/W PIPELINE REGISTER (control path) ---------- //
+    logic m_w_regwren;
+    logic [1:0] m_w_wbsel;
+
+    always_ff @(posedge clk) begin
+        if (reset) begin
+            m_w_regwren <= 1'b0;
+            m_w_wbsel   <= '0;
+        end
+        else begin
+            m_w_regwren <= x_m_regwren;
+            m_w_wbsel   <= x_m_wbsel;
+        end
+    end
+
+    // ---------- HAZARD DETECTION / FORWARDING ---------- //
+    // Instantiated here (rather than up top, next to their declarations)
+    // so that every pipeline-register signal they read is already declared.
+    hazard_unit hazard1 (
+        .d_rs1_i(d_rs1),
+        .d_rs2_i(d_rs2),
+        .d_x_rd_i(d_x_rd),
+        .d_x_memren_i(d_x_memren),
+        .m_w_rd_i(m_w_rd),
+        .m_w_regwren_i(m_w_regwren),
+        .load_use_o(load_use),
+        .wb_d_haz_o(wb_d_haz)
+    );
+
+    forwarding_unit forward1 (
+        .d_x_rs1_i(d_x_rs1),
+        .d_x_rs2_i(d_x_rs2),
+        .x_m_rd_i(x_m_rd),
+        .x_m_regwren_i(x_m_regwren),
+        .m_w_rd_i(m_w_rd),
+        .m_w_regwren_i(m_w_regwren),
+        .x_m_rs2_i(x_m_rs2),
+        .mx_bypass_rs1_o(mx_bypass_rs1),
+        .mx_bypass_rs2_o(mx_bypass_rs2),
+        .wx_bypass_rs1_o(wx_bypass_rs1),
+        .wx_bypass_rs2_o(wx_bypass_rs2),
+        .wm_bypass_o(wm_bypass)
+    );
+
     // ---------- WRITEBACK STAGE ------- //
-    // Logic hole 7 (LH7): Please see writeback.sv for details on LH7
-    // write back signals
-    logic [DWIDTH-1:0] wb_data;
     // write back instantiation
     writeback #(
       .DWIDTH(DWIDTH),
       .AWIDTH(AWIDTH)
     ) wb_wb1 (
-      .pc_i(d_pc),
-      .alu_res_i(e_res),
-      .memory_data_i(m_data_o),
-      .wbsel_i(c_wbsel),
-      .imm_i(d_imm),
+      .pc_i(m_w_pc),
+      .alu_res_i(m_w_res),
+      .memory_data_i(m_w_data),
+      .wbsel_i(m_w_wbsel),
+      .imm_i(m_w_imm),
       .writeback_data_o(wb_data)
     );
 
     // ---------- REGISTER FILE ------- //
-    // register file signals
-    logic [DWIDTH - 1:0] r_rs1data, r_rs2data;
-    // Register file instantiation
+    // Register file instantiation. Reads use this cycle's decode-stage
+    // register indices; the write uses this cycle's writeback-stage
+    // result, so a same-cycle write/read to the same register resolves
+    // through the array itself (backed up by the wb_d_haz stall above).
     register_file #(
       .DWIDTH(DWIDTH)
     ) register_file1 (
@@ -238,14 +489,14 @@ module rv_core #(
       .rst(reset),
       .rs1_i(d_rs1),
       .rs2_i(d_rs2),
-      .rd_i(d_rd),
+      .rd_i(m_w_rd),
       .datawb_i(wb_data),
-      .regwren_i(c_regwren),
+      .regwren_i(m_w_regwren),
       .rs1data_o(r_rs1data),
       .rs2data_o(r_rs2data)
     );
 
     // This is to get yosys to synthesize the design
-    assign busy = (c_regwren || c_memren || c_memwren);
+    assign busy = m_w_regwren || x_m_memren || x_m_memwren;
 
 endmodule : rv_core

@@ -10,6 +10,8 @@ read_slang -Icode \
     code/decode.sv \
     code/execute.sv \
     code/fetch.sv \
+    code/forwarding_unit.sv \
+    code/hazard_unit.sv \
     code/igen.sv \
     code/main_memory.sv \
     code/memory.sv \
@@ -18,7 +20,7 @@ read_slang -Icode \
     code/register_file.sv \
     code/stall_flush_logic.sv \
     code/writeback.sv \
-    code/rv_core.sv 
+    code/rv_core.sv
 
     echo on
     hierarchy -check -top rv_core
