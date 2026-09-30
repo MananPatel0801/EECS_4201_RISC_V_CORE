@@ -21,5 +21,16 @@ module stall_flush_logic (
    output logic stall_o,
    output logic flush_o
 );
-  // To be filled in Stage 2
+    // A resolved branch/jump always flushes the two younger instructions
+    // that were fetched speculatively before it resolved in execute.
+    assign flush_o = br_jump_i;
+
+    // A data hazard (load-use or writeback/decode same-cycle) only needs to
+    // stall when we are not already flushing; the flush already discards
+    // the instruction that would otherwise need to stall.
+    assign stall_o = hazard_i && !br_jump_i;
+
+    // Freeze fetch's PC register only while stalling. On a flush the PC
+    // still needs to load the resolved branch/jump target this same cycle.
+    assign pc_en_o = !stall_o;
 endmodule: stall_flush_logic
