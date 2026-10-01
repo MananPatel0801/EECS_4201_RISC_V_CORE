@@ -8,8 +8,9 @@
  * (IF/ID) register and its outputs feed the Decode stage.
  *
  * Hazards are handled by:
- * 1) hazard_unit: detects a load-use hazard and a writeback/decode
- *    same-cycle hazard, either of which stalls fetch/decode for one cycle.
+ * 1) hazard_unit: detects a load-use hazard, which stalls fetch/decode for
+ *    one cycle. A writeback/decode same-cycle read needs no stall because
+ *    the register file is write-first.
  * 2) forwarding_unit: forwards ALU/store-data results from the memory and
  *    writeback stages back into execute (and, for store data, into memory)
  *    so that most RAW hazards resolve without stalling.
@@ -53,7 +54,7 @@ module rv_core
     // than they're otherwise declared.
     logic stall, flush, pc_en;
     logic x_mispredict;   // execute disagrees with the fetch prediction
-    logic load_use, wb_d_haz;
+    logic load_use;
     logic mx_bypass_rs1, mx_bypass_rs2;
     logic wx_bypass_rs1, wx_bypass_rs2;
     logic wm_bypass;
@@ -62,7 +63,7 @@ module rv_core
 
     // stall and flush logic instantiation
     stall_flush_logic stall_flush (
-        .hazard_i(load_use || wb_d_haz),
+        .hazard_i(load_use),
         .br_jump_i(x_mispredict),
         .pc_en_o(pc_en),
         .stall_o(stall),
@@ -535,10 +536,7 @@ module rv_core
         .d_rs2_i(d_rs2),
         .d_x_rd_i(d_x_rd),
         .d_x_memren_i(d_x_memren),
-        .m_w_rd_i(m_w_rd),
-        .m_w_regwren_i(m_w_regwren),
-        .load_use_o(load_use),
-        .wb_d_haz_o(wb_d_haz)
+        .load_use_o(load_use)
     );
 
     forwarding_unit forward1 (
@@ -573,8 +571,8 @@ module rv_core
     // ---------- REGISTER FILE ------- //
     // Register file instantiation. Reads use this cycle's decode-stage
     // register indices; the write uses this cycle's writeback-stage
-    // result, so a same-cycle write/read to the same register resolves
-    // through the array itself (backed up by the wb_d_haz stall above).
+    // result; the register file is write-first, so a same-cycle write/read
+    // of the same register already returns the value being written.
     register_file #(
       .DWIDTH(DWIDTH)
     ) register_file1 (
