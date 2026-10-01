@@ -36,6 +36,12 @@
      * Create a DWITDH array of logic register of width DWIDTH
      */
     logic [DWIDTH - 1:0] x [31:0];
+
+    // Single write-enable shared by the array write and the read bypass
+    // below, so a bubble (regwren low) or a write to x0 can never forward.
+    logic wren;
+    assign wren = !rst && regwren_i && (rd_i != 5'd0);
+
     // Sequential procedural block for writing to register file
     // regwren_i must be high
     always_ff @(posedge clk) begin
@@ -50,15 +56,17 @@
         end
         // Writing back to the register file,
         // the rd_i != 0 prevents writing over the x0 register
-        else if (regwren_i && rd_i != 0) begin
+        else if (wren) begin
             x[rd_i] <= datawb_i;
         end
     end
 
-    // Combinational procedural block for reading from the register file
+    // Combinational procedural block for reading from the register file.
+    // Write-first: a read of the register being written this same cycle
+    // returns the new value, so decode never needs to wait for writeback.
     always_comb begin
-        rs1data_o = x[rs1_i];
-        rs2data_o = x[rs2_i];
+        rs1data_o = (wren && rd_i == rs1_i) ? datawb_i : x[rs1_i];
+        rs2data_o = (wren && rd_i == rs2_i) ? datawb_i : x[rs2_i];
     end
 
 endmodule : register_file
