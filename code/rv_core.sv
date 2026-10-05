@@ -497,6 +497,6 @@ module rv_core #(
     );
 
     // This is to get yosys to synthesize the design
-    assign busy = m_w_regwren || x_m_memren || x_m_memwren;
+    assign busy = (c_regwren || c_memren || c_memwren);
 
 endmodule : rv_core
