@@ -22,6 +22,11 @@
 
 `include "constants.svh"
 
+// Simulation passes -DMEM_DEPTH; synthesis gets a small memory instead.
+`ifndef MEM_DEPTH
+`define MEM_DEPTH 1024
+`endif
+
 module main_memory #(
     // parameters
     parameter int AWIDTH = 32,
@@ -51,6 +56,7 @@ module main_memory #(
 
     logic [DWIDTH-1:0] main_memory [0:MEM_WORDS-1];
 
+`ifndef SYNTHESIS
     // Temporary memory for loading program
     logic [DWIDTH-1:0] temp_memory [0:LINECOUNT - 1];
 
@@ -71,6 +77,7 @@ module main_memory #(
         end
         $display("MEMORY: Loaded program");
     end
+`endif
 
     //---------- Instruction Load ----------//
     logic [AWIDTH-1:0] program_counter;
@@ -83,17 +90,22 @@ module main_memory #(
             insn_o = '0;
         end
         else if (insnen_i) begin
+`ifndef SYNTHESIS
             if ($isunknown(pc_i)) begin
                 insn_o = '0;
             end
-            else if ((pc_i >= BASE_ADDR) &&
+            else
+`endif
+            if ((pc_i >= BASE_ADDR) &&
                      (pc_i + 32'd3 < BASE_ADDR + MEM_BYTES)) begin
                 insn_o = main_memory[program_counter];
             end
             else begin
                 insn_o = 32'hDEAD_BEEF;
+`ifndef SYNTHESIS
                 $display("IMEMORY: 00B read @0x%08h (mapped 0x%08h)",
                          pc_i, program_counter);
+`endif
             end
         end
     end
@@ -109,10 +121,13 @@ module main_memory #(
             data_o = '0;
         end
         else if (memren_i) begin
+`ifndef SYNTHESIS
             if ($isunknown(address)) begin
                 data_o = '0;
             end
-            else begin
+            else
+`endif
+            begin
                 data_o = main_memory[address];
             end
         end
