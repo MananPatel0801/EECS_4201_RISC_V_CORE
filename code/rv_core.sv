@@ -230,7 +230,7 @@ module rv_core
     logic [DWIDTH-1:0] d_x_rs1data, d_x_rs2data;
     bp_pred_t d_x_pred;
 
-    // A load-use or writeback/decode hazard stalls decode, and a flush
+    // A load-use hazard stalls decode, and a flush
     // squashes the instruction decode just saw: either way, execute gets a
     // bubble next cycle instead of this cycle's decoded instruction.
     always_ff @(posedge clk) begin
@@ -538,6 +538,11 @@ module rv_core
         .d_x_memren_i(d_x_memren),
         .load_use_o(load_use)
     );
+
+    // Debug only: marks cycles where the write-first bypass fires; drives nothing, kept for test_signals.gtkw.
+    logic wb_d_haz;
+    assign wb_d_haz = m_w_regwren && (m_w_rd != 5'd0) &&
+                      ((m_w_rd == d_rs1) || (m_w_rd == d_rs2));
 
     forwarding_unit forward1 (
         .d_x_rs1_i(d_x_rs1),
