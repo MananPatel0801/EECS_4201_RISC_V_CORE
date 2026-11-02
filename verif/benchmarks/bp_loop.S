@@ -23,6 +23,10 @@ loop:
 pass:
     li x1, 1
     ecall
+    # Let the testbench's five-cycle ECALL check finish before the fail ECALL.
+    .rept 4
+    nop
+    .endr
 
 fail:
     li x1, 0
