@@ -101,7 +101,7 @@ package bp_pkg;
   parameter int unsigned BHT_ENTRIES  = `BP_BHT_ENTRIES;   // power of two
   parameter int unsigned BTB_ENTRIES  = `BP_BTB_ENTRIES;   // power of two
   parameter int unsigned BTB_TAG_BITS = `BP_BTB_TAG_BITS;  // partial tag width
-  parameter int unsigned RAS_DEPTH    = `BP_RAS_DEPTH;     // power of two
+  parameter int unsigned RAS_DEPTH    = `BP_RAS_DEPTH;     // power of two, at least 2
   parameter bit          BP_EN        = `BP_ENABLE;        // 0 = Stage 2 behaviour
 
   // ---------------- Derived widths ----------------

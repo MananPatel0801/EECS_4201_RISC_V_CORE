@@ -38,7 +38,7 @@
 module ras
   import bp_pkg::*;
 #(
-    parameter int unsigned DEPTH = bp_pkg::RAS_DEPTH  // must be a power of two
+    parameter int unsigned DEPTH = bp_pkg::RAS_DEPTH  // power of two, at least 2
 ) (
     input  logic        clk,
     input  logic        rst,
@@ -49,9 +49,16 @@ module ras
     input  logic        pop_i
 );
 
+  // DEPTH must be a power of two and at least 2: the pointer wrap-around
+  // below relies on a power of two, and a 1-entry stack has no room for the
+  // pointer to move. Stop at elaboration instead of misbehaving silently.
+  if (DEPTH < 2 || (DEPTH & (DEPTH - 1)) != 0) begin : g_depth_check
+    $error("ras: DEPTH (%0d) must be a power of two and at least 2", DEPTH);
+  end
+
   // Pointer width: enough bits to index DEPTH entries. Because DEPTH is a
   // power of two, adding or subtracting 1 wraps around for free.
-  localparam int unsigned PTR_W = (DEPTH > 1) ? $clog2(DEPTH) : 1;
+  localparam int unsigned PTR_W = $clog2(DEPTH);
   // Count goes from 0 to DEPTH inclusive, so it needs one more value.
   localparam int unsigned CNT_W = $clog2(DEPTH + 1);
   localparam logic [CNT_W-1:0] DEPTH_CNT = CNT_W'(DEPTH);
@@ -96,7 +103,7 @@ module ras
 
 `ifndef SYNTHESIS
   // Simulation-only check: the depth can never exceed the stack size.
-  always @(posedge clk) begin : chk_count_range
+  always_ff @(posedge clk) begin : chk_count_range
     if (!rst) begin
       assert (count_q <= DEPTH_CNT)
       else $error("ras: count %0d exceeds DEPTH %0d", count_q, DEPTH);
