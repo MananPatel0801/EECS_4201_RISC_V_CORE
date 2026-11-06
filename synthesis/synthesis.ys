@@ -6,6 +6,7 @@ plugin -i slang
 verilog_defaults -add -Icode/
 
 read_slang -Icode \
+    code/bp_pkg.sv \
     code/branch_control.sv \
     code/decode.sv \
     code/execute.sv \
