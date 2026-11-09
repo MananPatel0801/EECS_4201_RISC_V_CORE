@@ -81,7 +81,17 @@ module alu #(
             // JALR, and AUIPC route pc/rs1 and imm through rs1_i/rs2_i
             // (see rv_core.sv LH5), so rs1_i + rs2_i already gives the
             // right result for them.
-            `ALU_ADD: res_o = (opcode_i == `B_TYPE) ? (pc_i + imm_i) : (rs1_i + rs2_i);
+            // RISC-V spec: the JALR target is (rs1 + imm) with bit 0 cleared.
+            // Safe here because a JALR's ALU result is only the jump target;
+            // its rd gets pc + 4 through writeback.
+            `ALU_ADD: begin
+                if (opcode_i == `B_TYPE)
+                    res_o = pc_i + imm_i;
+                else if (opcode_i == `I_TYPE_JALR)
+                    res_o = (rs1_i + rs2_i) & ~{{(DWIDTH-1){1'b0}}, 1'b1};
+                else
+                    res_o = rs1_i + rs2_i;
+            end
             `ALU_SUB: res_o = rs1_i - rs2_i;
             `ALU_AND: res_o = rs1_i & rs2_i;
             `ALU_OR:  res_o = rs1_i | rs2_i;
