@@ -589,6 +589,43 @@ module rv_core
       .rs2data_o(r_rs2data)
     );
 
+`ifndef SYNTHESIS
+    // ---------- PERFORMANCE COUNTERS (simulation only) ---------- //
+    // Count per cycle after reset, so the numbers line up with the
+    // testbench's Total Cycles. Control-flow counts come from x_upd, which is
+    // only valid for a real branch/JAL/JALR in execute, never a bubble.
+    int unsigned perf_branches;      // control-flow instructions resolved
+    int unsigned perf_cond_branches; // of those, conditional branches
+    int unsigned perf_taken;         // of those, actually taken
+    int unsigned perf_btb_hits;      // of those, BTB hit at fetch
+    int unsigned perf_mispredicts;   // redirects from execute
+    int unsigned perf_flush_cycles;  // cycles with flush asserted
+    int unsigned perf_stall_cycles;  // cycles with stall asserted
+
+    always_ff @(posedge clk) begin : perf_counters
+        if (reset) begin
+            perf_branches      <= 0;
+            perf_cond_branches <= 0;
+            perf_taken         <= 0;
+            perf_btb_hits      <= 0;
+            perf_mispredicts   <= 0;
+            perf_flush_cycles  <= 0;
+            perf_stall_cycles  <= 0;
+        end
+        else begin
+            if (x_upd.valid) begin
+                perf_branches <= perf_branches + 1;
+                if (x_upd.kind == BR_COND) perf_cond_branches <= perf_cond_branches + 1;
+                if (x_upd.taken)           perf_taken         <= perf_taken + 1;
+                if (d_x_pred.hit)          perf_btb_hits      <= perf_btb_hits + 1;
+            end
+            if (x_mispredict) perf_mispredicts  <= perf_mispredicts + 1;
+            if (flush)        perf_flush_cycles <= perf_flush_cycles + 1;
+            if (stall)        perf_stall_cycles <= perf_stall_cycles + 1;
+        end
+    end
+`endif
+
     // This is to get yosys to synthesize the design
     assign busy = (c_regwren || c_memren || c_memwren);
 
