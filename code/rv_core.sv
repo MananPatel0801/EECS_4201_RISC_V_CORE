@@ -624,6 +624,29 @@ module rv_core
             if (stall)        perf_stall_cycles <= perf_stall_cycles + 1;
         end
     end
+
+    // Print the counters once, when the testbench calls $finish, so every
+    // testbench gets them without being edited. Labels avoid the words the
+    // Makefile already greps for (Total Cycles, Stalls, Squashes, Final CPI).
+    final begin : perf_report
+        $display("===========================================");
+        $display("       BRANCH PREDICTOR COUNTERS           ");
+        $display("===========================================");
+        $display("BP enabled       : %0d", BP_EN);
+        $display("Branches         : %0d", perf_branches);
+        $display("Cond branches    : %0d", perf_cond_branches);
+        $display("Taken            : %0d", perf_taken);
+        $display("BTB hits         : %0d", perf_btb_hits);
+        $display("Mispredicts      : %0d", perf_mispredicts);
+        if (perf_branches > 0)
+            $display("Mispredict rate  : %0.2f%%",
+                     100.0 * real'(perf_mispredicts) / real'(perf_branches));
+        else
+            $display("Mispredict rate  : N/A");
+        $display("Flush cycles     : %0d", perf_flush_cycles);
+        $display("Stall cycles     : %0d", perf_stall_cycles);
+        $display("===========================================");
+    end
 `endif
 
     // This is to get yosys to synthesize the design
