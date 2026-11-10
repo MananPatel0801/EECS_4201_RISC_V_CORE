@@ -13,14 +13,17 @@
  * 2) forwarding_unit: forwards ALU/store-data results from the memory and
  *    writeback stages back into execute (and, for store data, into memory)
  *    so that most RAW hazards resolve without stalling.
- * 3) stall_flush_logic: turns the hazard signals and a resolved
+ * 3) stall_flush_logic: turns the hazard signals and a mispredicted
  *    branch/jump into pc_en/stall/flush.
  *
  * Stage 4 adds a branch predictor (branch_predictor.sv). Fetch looks up the
  * PC it is fetching and, on a predicted-taken branch/jump, goes straight to
  * the predicted target instead of PC + 4. The prediction travels with the
  * instruction through F/D and D/X (the *_pred registers) so execute can
- * check it.
+ * check it. Only a mispredict redirects fetch and flushes; a correct
+ * prediction costs no cycles. With the stub tables every prediction is
+ * "not taken", so every taken branch/jump mispredicts, which is exactly
+ * the Stage 2 behaviour.
  *
  * Inputs:
  * 1) clk
@@ -49,7 +52,7 @@ module rv_core
     // execute's forwarding mux (also below) needs them a few lines earlier
     // than they're otherwise declared.
     logic stall, flush, pc_en;
-    logic jump_branch;
+    logic x_mispredict;   // execute disagrees with the fetch prediction
     logic load_use, wb_d_haz;
     logic mx_bypass_rs1, mx_bypass_rs2;
     logic wx_bypass_rs1, wx_bypass_rs2;
@@ -60,7 +63,7 @@ module rv_core
     // stall and flush logic instantiation
     stall_flush_logic stall_flush (
         .hazard_i(load_use || wb_d_haz),
-        .br_jump_i(jump_branch),
+        .br_jump_i(x_mispredict),
         .pc_en_o(pc_en),
         .stall_o(stall),
         .flush_o(flush)
@@ -93,8 +96,8 @@ module rv_core
     //    path, so its own prediction does not matter),
     // 2) fetch follows its own predicted-taken target,
     // 3) otherwise fall through to pc + 4 (fetch1 adds the 4).
-    assign f_redirect = jump_branch || f_pred.taken;
-    assign f_next_pc  = jump_branch   ? x_target :
+    assign f_redirect = x_mispredict || f_pred.taken;
+    assign f_next_pc  = x_mispredict  ? x_target :
                         f_pred.taken  ? f_pred.target : pc;
 
     // fetch instantiation
@@ -332,16 +335,61 @@ module rv_core
       .brtaken_o(e_brtaken)
     );
 
-    // jump_branch is asserted for unconditional jumps (JAL/JALR, via
-    // d_x_pcsel) or a taken conditional branch (e_brtaken), both resolved
-    // here in execute. When asserted, e_res (pc+imm for branches/JAL,
-    // rs1+imm for JALR) is the next PC; fetch adds +4 on its own otherwise.
-    assign jump_branch = d_x_pcsel || e_brtaken;
-    assign x_target    = e_res;
+    // ---------- BRANCH RESOLUTION / PREDICTION CHECK ---------- //
+    // x_taken is asserted for unconditional jumps (JAL/JALR, via
+    // d_x_pcsel) or a taken conditional branch (e_brtaken). When taken,
+    // e_res (pc+imm for branches/JAL, rs1+imm for JALR) is the next PC.
+    logic x_taken;
+    assign x_taken = d_x_pcsel || e_brtaken;
 
-    // Not trained yet: the prediction check and the table updates are
-    // added in the next step, so the tables never see an update.
-    assign x_upd = '0;
+    // Wrong direction, or right direction but wrong target. A bubble has
+    // d_x_pred = '0 and x_taken = 0, so it can never mispredict. This also
+    // catches a BTB alias that predicted taken on a non-branch.
+    assign x_mispredict = (d_x_pred.taken != x_taken) ||
+                          (x_taken && (d_x_pred.target != e_res));
+
+    // Where fetch must go on a mispredict: the real target if taken, the
+    // fall-through if fetch wrongly went to a predicted target.
+    assign x_target = x_taken ? e_res : (d_x_pc + 32'd4);
+
+    // Resolved outcome sent back to the predictor tables. Only real
+    // control-flow instructions set valid: a bubble's opcode is 0, and
+    // wrong-path instructions are flushed before they reach execute.
+    always_comb begin : x_update
+        x_upd        = '0;
+        x_upd.pc     = d_x_pc;
+        x_upd.taken  = x_taken;
+        x_upd.target = e_res;
+        unique case (d_x_opcode)
+            `B_TYPE: begin
+                x_upd.valid = 1'b1;
+                x_upd.kind  = BR_COND;
+            end
+            `J_TYPE: begin
+                x_upd.valid   = 1'b1;
+                x_upd.kind    = BR_JAL;
+                x_upd.is_call = is_link_reg(d_x_rd);
+            end
+            `I_TYPE_JALR: begin
+                x_upd.valid   = 1'b1;
+                // RISC-V return hint: rs1 is a link register, rd is not.
+                x_upd.kind    = (is_link_reg(d_x_rs1) && !is_link_reg(d_x_rd)) ?
+                                BR_RET : BR_JALR;
+                x_upd.is_call = is_link_reg(d_x_rd);
+            end
+            default: ;  // not a control-flow instruction: no update
+        endcase
+    end
+
+`ifndef SYNTHESIS
+    // With BP_EN = 0 the predictor must never predict taken, otherwise the
+    // baseline comparison is not a baseline.
+    always @(posedge clk) begin : chk_bp_off_never_taken
+        if (!reset && !BP_EN)
+            assert (!f_pred.taken)
+                else $error("rv_core: predicted taken with BP_EN = 0");
+    end
+`endif
 
     // Writeback-selected value, resolved one stage early so mx_bypass can
     // forward the value that will actually land in the register file for
