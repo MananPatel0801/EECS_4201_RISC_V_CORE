@@ -16,6 +16,12 @@
  * 3) stall_flush_logic: turns the hazard signals and a resolved
  *    branch/jump into pc_en/stall/flush.
  *
+ * Stage 4 adds a branch predictor (branch_predictor.sv). Fetch looks up the
+ * PC it is fetching and, on a predicted-taken branch/jump, goes straight to
+ * the predicted target instead of PC + 4. The prediction travels with the
+ * instruction through F/D and D/X (the *_pred registers) so execute can
+ * check it.
+ *
  * Inputs:
  * 1) clk
  * 2) reset signal
@@ -23,7 +29,9 @@
 
 `include "constants.svh"
 
-module rv_core #(
+module rv_core
+  import bp_pkg::*;
+#(
   parameter int AWIDTH = 32,
   parameter int DWIDTH = 32
 )(
@@ -60,8 +68,34 @@ module rv_core #(
 
     // ---------- FETCH STAGE ----------- //
     // fetch signals
-    logic [AWIDTH-1:0] f_pc, pc;
+    logic [AWIDTH-1:0] pc;          // PC being fetched this cycle
+    logic [AWIDTH-1:0] f_next_pc;   // fed to fetch1 (it adds +4 itself
+                                    // when f_redirect is low)
+    logic f_redirect;               // fetch1 loads f_next_pc as-is
     logic [DWIDTH-1:0] f_insn;
+    bp_pred_t f_pred;               // prediction for the instruction at pc
+    logic [AWIDTH-1:0] x_target;    // resolved next PC, driven in execute
+
+    // Branch predictor: looks up the PC being fetched. x_upd carries the
+    // resolved outcome of the instruction in execute back to the tables.
+    bp_update_t x_upd;
+
+    branch_predictor bp1 (
+        .clk      (clk),
+        .rst      (reset),
+        .f_pc_i   (pc),
+        .f_pred_o (f_pred),
+        .x_upd_i  (x_upd)
+    );
+
+    // Next-PC select, in priority order:
+    // 1) execute redirects (the instruction being fetched is on the wrong
+    //    path, so its own prediction does not matter),
+    // 2) fetch follows its own predicted-taken target,
+    // 3) otherwise fall through to pc + 4 (fetch1 adds the 4).
+    assign f_redirect = jump_branch || f_pred.taken;
+    assign f_next_pc  = jump_branch   ? x_target :
+                        f_pred.taken  ? f_pred.target : pc;
 
     // fetch instantiation
     fetch #(
@@ -71,9 +105,9 @@ module rv_core #(
     ) fetch1 (
         .clk(clk),
         .rst(reset),
-        .next_pc_i(f_pc),
+        .next_pc_i(f_next_pc),
         .pc_en_i(pc_en),
-        .jump_branch_i(jump_branch),
+        .jump_branch_i(f_redirect),
         .pc_o(pc),
         .insn_o()
     );
@@ -81,18 +115,22 @@ module rv_core #(
     // ---------- F/D PIPELINE REGISTER ---------- //
     logic [AWIDTH-1:0] f_d_pc;
     logic [DWIDTH-1:0] f_d_insn;
+    bp_pred_t f_d_pred;
 
     // On flush, squash the instruction fetched right after the
     // branch/jump into a bubble. While stalling, hold the current
-    // instruction so decode can be retried once the hazard clears.
-    always_ff @(posedge clk) begin
+    // instruction (and its prediction) so decode can be retried once the
+    // hazard clears.
+    always_ff @(posedge clk) begin : f_d_reg
         if (reset || flush) begin
             f_d_pc   <= '0;
             f_d_insn <= `NOP;
+            f_d_pred <= '0;
         end
         else if (!stall) begin
-            f_d_pc   <= f_pc;
+            f_d_pc   <= pc;
             f_d_insn <= f_insn;
+            f_d_pred <= f_pred;
         end
     end
 
@@ -186,6 +224,7 @@ module rv_core #(
     logic [2:0] d_x_funct3;
     logic [DWIDTH-1:0] d_x_imm;
     logic [DWIDTH-1:0] d_x_rs1data, d_x_rs2data;
+    bp_pred_t d_x_pred;
 
     // A load-use or writeback/decode hazard stalls decode, and a flush
     // squashes the instruction decode just saw: either way, execute gets a
@@ -203,6 +242,7 @@ module rv_core #(
             d_x_imm     <= '0;
             d_x_rs1data <= '0;
             d_x_rs2data <= '0;
+            d_x_pred    <= '0;   // a bubble predicts nothing
         end
         else begin
             d_x_pc      <= d_pc;
@@ -216,6 +256,7 @@ module rv_core #(
             d_x_imm     <= d_imm;
             d_x_rs1data <= r_rs1data;
             d_x_rs2data <= r_rs2data;
+            d_x_pred    <= f_d_pred;
         end
     end
 
@@ -296,7 +337,11 @@ module rv_core #(
     // here in execute. When asserted, e_res (pc+imm for branches/JAL,
     // rs1+imm for JALR) is the next PC; fetch adds +4 on its own otherwise.
     assign jump_branch = d_x_pcsel || e_brtaken;
-    assign f_pc = jump_branch ? e_res : pc;
+    assign x_target    = e_res;
+
+    // Not trained yet: the prediction check and the table updates are
+    // added in the next step, so the tables never see an update.
+    assign x_upd = '0;
 
     // Writeback-selected value, resolved one stage early so mx_bypass can
     // forward the value that will actually land in the register file for
