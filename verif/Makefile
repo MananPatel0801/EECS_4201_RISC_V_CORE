@@ -102,14 +102,18 @@ run: compile-tb
 	STALLS=$$(sed -n 's/.*Stalls[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' sim_out.tmp | tail -n1); \
 	SQUASHES=$$(sed -n 's/.*Squashes[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' sim_out.tmp | tail -n1); \
 	CPI=$$(sed -n 's/.*Final CPI[[:space:]]*:[[:space:]]*\([0-9.]*\).*/\1/p' sim_out.tmp | tail -n1); \
+	BRANCHES=$$(sed -n 's/.*Branches[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' sim_out.tmp | tail -n1); \
+	MISPRED=$$(sed -n 's/.*Mispredicts[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' sim_out.tmp | tail -n1); \
 	CYCLES=$${CYCLES:-N/A}; \
 	STALLS=$${STALLS:-N/A}; \
 	SQUASHES=$${SQUASHES:-N/A}; \
 	CPI=$${CPI:-N/A}; \
+	BRANCHES=$${BRANCHES:-N/A}; \
+	MISPRED=$${MISPRED:-N/A}; \
 	if grep -q "Test Passed" sim_out.tmp; then \
-		printf "%-30s %-20s %-8s %-12s %-8s %-10s %-6s\n" "$(MEM_NAME)" "$$TIMESTAMP" "PASS" "$$CYCLES" "$$STALLS" "$$SQUASHES" "$$CPI" >> $$LOG_FILE; \
+		printf "%-30s %-20s %-8s %-12s %-8s %-10s %-6s %-10s %-8s\n" "$(MEM_NAME)" "$$TIMESTAMP" "PASS" "$$CYCLES" "$$STALLS" "$$SQUASHES" "$$CPI" "$$BRANCHES" "$$MISPRED" >> $$LOG_FILE; \
 	else \
-		printf "%-30s %-20s %-8s %-12s %-8s %-10s %-6s\n" "$(MEM_NAME)" "$$TIMESTAMP" "FAIL" "$$CYCLES" "$$STALLS" "$$SQUASHES" "$$CPI" >> $$LOG_FILE; \
+		printf "%-30s %-20s %-8s %-12s %-8s %-10s %-6s %-10s %-8s\n" "$(MEM_NAME)" "$$TIMESTAMP" "FAIL" "$$CYCLES" "$$STALLS" "$$SQUASHES" "$$CPI" "$$BRANCHES" "$$MISPRED" >> $$LOG_FILE; \
 	fi; \
 	cat sim_out.tmp; rm -f sim_out.tmp; \
 	for vcd in dump.vcd top_tb.vcd wave.vcd vlt_dump.vcd; do \
@@ -125,7 +129,7 @@ else
 	export LOG_FILE; \
 	printf "%s\n" "---------------------------------------------------------------------------------------------------" >> "$$LOG_FILE"; \
 	printf "Test Directory: %-30s Date: %s\n" "$(TEST_DIR)" "$$(date '+%Y-%m-%d %H:%M:%S')" >> "$$LOG_FILE"; \
-	printf "%-30s %-20s %-8s %-12s %-8s %-10s %-6s\n" "Test Name:" "Date/Time:" "Result:" "Cycles:" "Stalls:" "Squashed:" "CPI:" >> "$$LOG_FILE"; \
+	printf "%-30s %-20s %-8s %-12s %-8s %-10s %-6s %-10s %-8s\n" "Test Name:" "Date/Time:" "Result:" "Cycles:" "Stalls:" "Squashed:" "CPI:" "Branches:" "Mispred:" >> "$$LOG_FILE"; \
 	printf "%s\n" "---------------------------------------------------------------------------------------------------" >> "$$LOG_FILE"; \
 	for xfile in $(TESTS_BASE_DIR)/$(TEST_DIR)/*.x; do \
 		[ -e "$$xfile" ] || continue; \
