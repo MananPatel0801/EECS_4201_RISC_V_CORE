@@ -13,8 +13,17 @@
  * 2) forwarding_unit: forwards ALU/store-data results from the memory and
  *    writeback stages back into execute (and, for store data, into memory)
  *    so that most RAW hazards resolve without stalling.
- * 3) stall_flush_logic: turns the hazard signals and a resolved
+ * 3) stall_flush_logic: turns the hazard signals and a mispredicted
  *    branch/jump into pc_en/stall/flush.
+ *
+ * Stage 4 adds a branch predictor (branch_predictor.sv). Fetch looks up the
+ * PC it is fetching and, on a predicted-taken branch/jump, goes straight to
+ * the predicted target instead of PC + 4. The prediction travels with the
+ * instruction through F/D and D/X (the *_pred registers) so execute can
+ * check it. Only a mispredict redirects fetch and flushes; a correct
+ * prediction costs no cycles. With the stub tables every prediction is
+ * "not taken", so every taken branch/jump mispredicts, which is exactly
+ * the Stage 2 behaviour.
  *
  * Inputs:
  * 1) clk
@@ -23,7 +32,9 @@
 
 `include "constants.svh"
 
-module rv_core #(
+module rv_core
+  import bp_pkg::*;
+#(
   parameter int AWIDTH = 32,
   parameter int DWIDTH = 32
 )(
@@ -41,7 +52,7 @@ module rv_core #(
     // execute's forwarding mux (also below) needs them a few lines earlier
     // than they're otherwise declared.
     logic stall, flush, pc_en;
-    logic jump_branch;
+    logic x_mispredict;   // execute disagrees with the fetch prediction
     logic load_use, wb_d_haz;
     logic mx_bypass_rs1, mx_bypass_rs2;
     logic wx_bypass_rs1, wx_bypass_rs2;
@@ -52,7 +63,7 @@ module rv_core #(
     // stall and flush logic instantiation
     stall_flush_logic stall_flush (
         .hazard_i(load_use || wb_d_haz),
-        .br_jump_i(jump_branch),
+        .br_jump_i(x_mispredict),
         .pc_en_o(pc_en),
         .stall_o(stall),
         .flush_o(flush)
@@ -60,8 +71,34 @@ module rv_core #(
 
     // ---------- FETCH STAGE ----------- //
     // fetch signals
-    logic [AWIDTH-1:0] f_pc, pc;
+    logic [AWIDTH-1:0] pc;          // PC being fetched this cycle
+    logic [AWIDTH-1:0] f_next_pc;   // fed to fetch1 (it adds +4 itself
+                                    // when f_redirect is low)
+    logic f_redirect;               // fetch1 loads f_next_pc as-is
     logic [DWIDTH-1:0] f_insn;
+    bp_pred_t f_pred;               // prediction for the instruction at pc
+    logic [AWIDTH-1:0] x_target;    // resolved next PC, driven in execute
+
+    // Branch predictor: looks up the PC being fetched. x_upd carries the
+    // resolved outcome of the instruction in execute back to the tables.
+    bp_update_t x_upd;
+
+    branch_predictor bp1 (
+        .clk      (clk),
+        .rst      (reset),
+        .f_pc_i   (pc),
+        .f_pred_o (f_pred),
+        .x_upd_i  (x_upd)
+    );
+
+    // Next-PC select, in priority order:
+    // 1) execute redirects (the instruction being fetched is on the wrong
+    //    path, so its own prediction does not matter),
+    // 2) fetch follows its own predicted-taken target,
+    // 3) otherwise fall through to pc + 4 (fetch1 adds the 4).
+    assign f_redirect = x_mispredict || f_pred.taken;
+    assign f_next_pc  = x_mispredict  ? x_target :
+                        f_pred.taken  ? f_pred.target : pc;
 
     // fetch instantiation
     fetch #(
@@ -71,9 +108,9 @@ module rv_core #(
     ) fetch1 (
         .clk(clk),
         .rst(reset),
-        .next_pc_i(f_pc),
+        .next_pc_i(f_next_pc),
         .pc_en_i(pc_en),
-        .jump_branch_i(jump_branch),
+        .jump_branch_i(f_redirect),
         .pc_o(pc),
         .insn_o()
     );
@@ -81,18 +118,22 @@ module rv_core #(
     // ---------- F/D PIPELINE REGISTER ---------- //
     logic [AWIDTH-1:0] f_d_pc;
     logic [DWIDTH-1:0] f_d_insn;
+    bp_pred_t f_d_pred;
 
     // On flush, squash the instruction fetched right after the
     // branch/jump into a bubble. While stalling, hold the current
-    // instruction so decode can be retried once the hazard clears.
-    always_ff @(posedge clk) begin
+    // instruction (and its prediction) so decode can be retried once the
+    // hazard clears.
+    always_ff @(posedge clk) begin : f_d_reg
         if (reset || flush) begin
             f_d_pc   <= '0;
             f_d_insn <= `NOP;
+            f_d_pred <= '0;
         end
         else if (!stall) begin
-            f_d_pc   <= f_pc;
+            f_d_pc   <= pc;
             f_d_insn <= f_insn;
+            f_d_pred <= f_pred;
         end
     end
 
@@ -186,6 +227,7 @@ module rv_core #(
     logic [2:0] d_x_funct3;
     logic [DWIDTH-1:0] d_x_imm;
     logic [DWIDTH-1:0] d_x_rs1data, d_x_rs2data;
+    bp_pred_t d_x_pred;
 
     // A load-use or writeback/decode hazard stalls decode, and a flush
     // squashes the instruction decode just saw: either way, execute gets a
@@ -203,6 +245,7 @@ module rv_core #(
             d_x_imm     <= '0;
             d_x_rs1data <= '0;
             d_x_rs2data <= '0;
+            d_x_pred    <= '0;   // a bubble predicts nothing
         end
         else begin
             d_x_pc      <= d_pc;
@@ -216,6 +259,7 @@ module rv_core #(
             d_x_imm     <= d_imm;
             d_x_rs1data <= r_rs1data;
             d_x_rs2data <= r_rs2data;
+            d_x_pred    <= f_d_pred;
         end
     end
 
@@ -291,12 +335,61 @@ module rv_core #(
       .brtaken_o(e_brtaken)
     );
 
-    // jump_branch is asserted for unconditional jumps (JAL/JALR, via
-    // d_x_pcsel) or a taken conditional branch (e_brtaken), both resolved
-    // here in execute. When asserted, e_res (pc+imm for branches/JAL,
-    // rs1+imm for JALR) is the next PC; fetch adds +4 on its own otherwise.
-    assign jump_branch = d_x_pcsel || e_brtaken;
-    assign f_pc = jump_branch ? e_res : pc;
+    // ---------- BRANCH RESOLUTION / PREDICTION CHECK ---------- //
+    // x_taken is asserted for unconditional jumps (JAL/JALR, via
+    // d_x_pcsel) or a taken conditional branch (e_brtaken). When taken,
+    // e_res (pc+imm for branches/JAL, rs1+imm for JALR) is the next PC.
+    logic x_taken;
+    assign x_taken = d_x_pcsel || e_brtaken;
+
+    // Wrong direction, or right direction but wrong target. A bubble has
+    // d_x_pred = '0 and x_taken = 0, so it can never mispredict. This also
+    // catches a BTB alias that predicted taken on a non-branch.
+    assign x_mispredict = (d_x_pred.taken != x_taken) ||
+                          (x_taken && (d_x_pred.target != e_res));
+
+    // Where fetch must go on a mispredict: the real target if taken, the
+    // fall-through if fetch wrongly went to a predicted target.
+    assign x_target = x_taken ? e_res : (d_x_pc + 32'd4);
+
+    // Resolved outcome sent back to the predictor tables. Only real
+    // control-flow instructions set valid: a bubble's opcode is 0, and
+    // wrong-path instructions are flushed before they reach execute.
+    always_comb begin : x_update
+        x_upd        = '0;
+        x_upd.pc     = d_x_pc;
+        x_upd.taken  = x_taken;
+        x_upd.target = e_res;
+        unique case (d_x_opcode)
+            `B_TYPE: begin
+                x_upd.valid = 1'b1;
+                x_upd.kind  = BR_COND;
+            end
+            `J_TYPE: begin
+                x_upd.valid   = 1'b1;
+                x_upd.kind    = BR_JAL;
+                x_upd.is_call = is_link_reg(d_x_rd);
+            end
+            `I_TYPE_JALR: begin
+                x_upd.valid   = 1'b1;
+                // RISC-V return hint: rs1 is a link register, rd is not.
+                x_upd.kind    = (is_link_reg(d_x_rs1) && !is_link_reg(d_x_rd)) ?
+                                BR_RET : BR_JALR;
+                x_upd.is_call = is_link_reg(d_x_rd);
+            end
+            default: ;  // not a control-flow instruction: no update
+        endcase
+    end
+
+`ifndef SYNTHESIS
+    // With BP_EN = 0 the predictor must never predict taken, otherwise the
+    // baseline comparison is not a baseline.
+    always @(posedge clk) begin : chk_bp_off_never_taken
+        if (!reset && !BP_EN)
+            assert (!f_pred.taken)
+                else $error("rv_core: predicted taken with BP_EN = 0");
+    end
+`endif
 
     // Writeback-selected value, resolved one stage early so mx_bypass can
     // forward the value that will actually land in the register file for
@@ -495,6 +588,66 @@ module rv_core #(
       .rs1data_o(r_rs1data),
       .rs2data_o(r_rs2data)
     );
+
+`ifndef SYNTHESIS
+    // ---------- PERFORMANCE COUNTERS (simulation only) ---------- //
+    // Count per cycle after reset, so the numbers line up with the
+    // testbench's Total Cycles. Control-flow counts come from x_upd, which is
+    // only valid for a real branch/JAL/JALR in execute, never a bubble.
+    int unsigned perf_branches;      // control-flow instructions resolved
+    int unsigned perf_cond_branches; // of those, conditional branches
+    int unsigned perf_taken;         // of those, actually taken
+    int unsigned perf_btb_hits;      // of those, BTB hit at fetch
+    int unsigned perf_mispredicts;   // redirects from execute
+    int unsigned perf_flush_cycles;  // cycles with flush asserted
+    int unsigned perf_stall_cycles;  // cycles with stall asserted
+
+    always_ff @(posedge clk) begin : perf_counters
+        if (reset) begin
+            perf_branches      <= 0;
+            perf_cond_branches <= 0;
+            perf_taken         <= 0;
+            perf_btb_hits      <= 0;
+            perf_mispredicts   <= 0;
+            perf_flush_cycles  <= 0;
+            perf_stall_cycles  <= 0;
+        end
+        else begin
+            if (x_upd.valid) begin
+                perf_branches <= perf_branches + 1;
+                if (x_upd.kind == BR_COND) perf_cond_branches <= perf_cond_branches + 1;
+                if (x_upd.taken)           perf_taken         <= perf_taken + 1;
+                if (d_x_pred.hit)          perf_btb_hits      <= perf_btb_hits + 1;
+            end
+            if (x_mispredict) perf_mispredicts  <= perf_mispredicts + 1;
+            if (flush)        perf_flush_cycles <= perf_flush_cycles + 1;
+            if (stall)        perf_stall_cycles <= perf_stall_cycles + 1;
+        end
+    end
+
+    // Print the counters once, when the testbench calls $finish, so every
+    // testbench gets them without being edited. Labels avoid the words the
+    // Makefile already greps for (Total Cycles, Stalls, Squashes, Final CPI).
+    final begin : perf_report
+        $display("===========================================");
+        $display("       BRANCH PREDICTOR COUNTERS           ");
+        $display("===========================================");
+        $display("BP enabled       : %0d", BP_EN);
+        $display("Branches         : %0d", perf_branches);
+        $display("Cond branches    : %0d", perf_cond_branches);
+        $display("Taken            : %0d", perf_taken);
+        $display("BTB hits         : %0d", perf_btb_hits);
+        $display("Mispredicts      : %0d", perf_mispredicts);
+        if (perf_branches > 0)
+            $display("Mispredict rate  : %0.2f%%",
+                     100.0 * real'(perf_mispredicts) / real'(perf_branches));
+        else
+            $display("Mispredict rate  : N/A");
+        $display("Flush cycles     : %0d", perf_flush_cycles);
+        $display("Stall cycles     : %0d", perf_stall_cycles);
+        $display("===========================================");
+    end
+`endif
 
     // This is to get yosys to synthesize the design
     assign busy = (c_regwren || c_memren || c_memwren);
