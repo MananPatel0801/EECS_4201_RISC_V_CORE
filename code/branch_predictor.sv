@@ -69,7 +69,7 @@ module branch_predictor
     assign ras_push_addr = x_upd_i.pc + 32'd4;
 
     // ---------- Tables ---------- //
-    bht_stub #(
+    bht #(
         .ENTRIES(BHT_ENTRIES)
     ) bht1 (
         .clk          (clk),
