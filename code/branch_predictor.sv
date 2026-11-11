@@ -81,7 +81,7 @@ module branch_predictor
         .upd_taken_i  (x_upd_i.taken)
     );
 
-    btb_stub #(
+    btb #(
         .ENTRIES(BTB_ENTRIES),
         .TAG_W  (BTB_TAG_BITS)
     ) btb1 (
