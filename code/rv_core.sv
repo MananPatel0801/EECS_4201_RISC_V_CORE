@@ -540,7 +540,9 @@ module rv_core
     );
 
     // Debug only: marks cycles where the write-first bypass fires; drives nothing, kept for test_signals.gtkw.
+    /* verilator lint_off UNUSEDSIGNAL */
     logic wb_d_haz;
+    /* verilator lint_on UNUSEDSIGNAL */
     assign wb_d_haz = m_w_regwren && (m_w_rd != 5'd0) &&
                       ((m_w_rd == d_rs1) || (m_w_rd == d_rs2));
 
