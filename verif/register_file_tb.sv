@@ -161,6 +161,7 @@ module register_file_tb;
     if (fail_count == 0) $display("OVERALL: PASS");
     else $display("OVERALL: FAIL (%0d failing)", fail_count);
     $display("=========================================");
+    if (fail_count != 0) $fatal(1, "register_file_tb: %0d checks failed", fail_count);
     $finish;
   end
 
