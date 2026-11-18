@@ -34,6 +34,10 @@ int main(int argc, char **argv) {
         Verilated::timeInc(1);
     }
 
+    // Run the design's final blocks (e.g. rv_core's branch predictor
+    // counter report). Verilator only runs them when final() is called.
+    tb->final();
+
     tfp->close();
     delete tfp;
     delete tb;

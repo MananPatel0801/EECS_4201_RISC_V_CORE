@@ -25,9 +25,9 @@ module stall_flush_logic (
     // that were fetched speculatively before it resolved in execute.
     assign flush_o = br_jump_i;
 
-    // A data hazard (load-use or writeback/decode same-cycle) only needs to
-    // stall when we are not already flushing; the flush already discards
-    // the instruction that would otherwise need to stall.
+    // A load-use hazard only needs to stall when we are not already
+    // flushing; the flush already discards the instruction that would
+    // otherwise need to stall.
     assign stall_o = hazard_i && !br_jump_i;
 
     // Freeze fetch's PC register only while stalling. On a flush the PC
