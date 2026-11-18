@@ -3,7 +3,8 @@
  *
  * Self-checking testbench for the return-address stack. Covers reset,
  * push/pop order, pop on empty, overflow (oldest entry dropped), push and
- * pop in the same cycle (empty and non-empty), and the read-old-value rule.
+ * pop in the same cycle (empty and non-empty), the read-old-value rule, and
+ * reset in the middle of a run.
  * Written for any power-of-two DEPTH (default bp_pkg::RAS_DEPTH = 4).
  *
  * Owner: Manan Patel
@@ -165,6 +166,23 @@ module ras_tb;
     #0 check("during pop: top still shows old value", top, 32'h0500_0020);
     step(); pop = 1'b0;
     check("after the edge: top shows entry below", top, 32'h0500_0010);
+
+    // ---- Test 8: reset in the middle of a run empties the stack.
+    // Proves a reset while entries are held clears the count, so fetch cannot
+    // use return addresses left over from before the reset.
+    do_push(32'h0600_0010);
+    do_push(32'h0600_0020);
+    do_push(32'h0600_0030);
+    check("before mid-run reset: valid is 1", 32'(valid), 32'd1);
+    rst = 1'b1;
+    step();
+    rst = 1'b0;
+    check("after mid-run reset: valid is 0", 32'(valid), 32'd0);
+    do_pop();
+    check("pop after mid-run reset: ignored, still empty", 32'(valid), 32'd0);
+    do_push(32'h0600_0040);
+    check("push after mid-run reset: top is the pushed address", top, 32'h0600_0040);
+    check("push after mid-run reset: valid is 1", 32'(valid), 32'd1);
 
     // ---------------- Summary ----------------
     $display("=========================================");
