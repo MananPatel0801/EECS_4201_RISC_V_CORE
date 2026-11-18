@@ -62,6 +62,9 @@ fail:
     .rept 8
     addi x0, x0, 0
     .endr
+    # Padding: keeps the recursive call out of the BTB entry main's call uses
+    # (32 entries, so PCs 128 bytes apart collide).
+    addi x0, x0, 0
 
 rec:
     beq   x12, x0, rec_base
