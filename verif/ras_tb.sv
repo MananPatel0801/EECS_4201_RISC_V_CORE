@@ -3,8 +3,8 @@
  *
  * Self-checking testbench for the return-address stack. Covers reset,
  * push/pop order, pop on empty, overflow (oldest entry dropped), push and
- * pop in the same cycle (empty and non-empty), the read-old-value rule, and
- * reset in the middle of a run.
+ * pop in the same cycle (empty and non-empty), the read-old-value rule for top
+ * and valid, and reset in the middle of a run.
  * Written for any power-of-two DEPTH (default bp_pkg::RAS_DEPTH = 4).
  *
  * Owner: Manan Patel
@@ -183,6 +183,22 @@ module ras_tb;
     do_push(32'h0600_0040);
     check("push after mid-run reset: top is the pushed address", top, 32'h0600_0040);
     check("push after mid-run reset: valid is 1", 32'(valid), 32'd1);
+
+    // ---- Test 9: valid follows the read-old-value rule.
+    // Proves fetch sees valid as it was at the start of the cycle: a push on
+    // an empty stack or a pop of the last entry only changes valid after the
+    // clock edge, never during the cycle it is applied.
+    do_pop();
+    check("before push on empty: stack is empty", 32'(valid), 32'd0);
+    push = 1'b1; push_addr = 32'h0700_0010;
+    #0 check("during push on empty: valid still 0", 32'(valid), 32'd0);
+    step(); push = 1'b0;
+    check("after the edge: valid is 1", 32'(valid), 32'd1);
+    check("after the edge: top is the pushed address", top, 32'h0700_0010);
+    pop = 1'b1;
+    #0 check("during pop of last entry: valid still 1", 32'(valid), 32'd1);
+    step(); pop = 1'b0;
+    check("after the edge: valid is 0", 32'(valid), 32'd0);
 
     // ---------------- Summary ----------------
     $display("=========================================");
