@@ -59,9 +59,10 @@ module branch_predictor
     logic btb_upd_valid;
     assign btb_upd_valid = x_upd_i.valid && x_upd_i.taken;
 
-    // A call pushes its return address and a return pops it. By the
-    // bp_pkg definitions an instruction is never both (BR_RET needs rd to
-    // not be a link register, is_call needs it to be one).
+    // A call pushes its return address and a return pops it. A JALR whose
+    // rd and rs1 are different link registers (jalr x1, 0(x5) or
+    // jalr x5, 0(x1)) is both: BR_RET with is_call set. ras handles push and
+    // pop in the same cycle as pop-then-push, which replaces the top.
     logic        ras_push, ras_pop;
     logic [31:0] ras_push_addr;
     assign ras_push      = x_upd_i.valid && x_upd_i.is_call;
@@ -141,12 +142,15 @@ module branch_predictor
                 else $error("branch_predictor: misaligned predicted target %h", f_pred_o.target);
     end
 
-    // Only JAL/JALR can be calls; a conditional branch marked as a call
-    // would push a bogus return address onto the RAS.
+    // Only JAL/JALR can be calls. A call is BR_JAL, BR_JALR (plain push) or
+    // BR_RET (pop then push, rd and rs1 different link registers). A
+    // conditional branch marked as a call would push a bogus return address.
     always @(posedge clk) begin : chk_call_kind
         if (!rst)
-            assert (!(x_upd_i.valid && x_upd_i.is_call && (x_upd_i.kind == BR_COND)))
-                else $error("branch_predictor: conditional branch flagged as a call");
+            assert (!(x_upd_i.valid && x_upd_i.is_call &&
+                      !(x_upd_i.kind inside {BR_JAL, BR_JALR, BR_RET})))
+                else $error("branch_predictor: call of kind %s (only JAL/JALR can call)",
+                            x_upd_i.kind.name());
     end
 `endif
 

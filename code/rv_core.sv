@@ -373,8 +373,15 @@ module rv_core
             end
             `I_TYPE_JALR: begin
                 x_upd.valid   = 1'b1;
-                // RISC-V return hint: rs1 is a link register, rd is not.
-                x_upd.kind    = (is_link_reg(d_x_rs1) && !is_link_reg(d_x_rd)) ?
+                // RISC-V return-address hint table (link = x1 or x5):
+                //   rd link,     rs1 not link        -> push
+                //   rd not link, rs1 link            -> pop
+                //   rd link,     rs1 link, rd != rs1 -> pop, then push
+                //   rd link,     rs1 link, rd == rs1 -> push
+                //   neither link                     -> none
+                // So it pops (BR_RET) whenever rs1 is a link register other
+                // than rd, and pushes (is_call) whenever rd is a link register.
+                x_upd.kind    = (is_link_reg(d_x_rs1) && (d_x_rd != d_x_rs1)) ?
                                 BR_RET : BR_JALR;
                 x_upd.is_call = is_link_reg(d_x_rd);
             end
