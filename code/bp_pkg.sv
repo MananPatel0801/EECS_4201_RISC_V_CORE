@@ -120,7 +120,8 @@ package bp_pkg;
 
   // ---------------- Kind of control-flow instruction ----------------
   // Stored in the BTB so fetch knows how to use the entry.
-  // BR_RET = JALR with rs1 = x1/x5 and rd not x1/x5 (RISC-V return hint).
+  // BR_RET = JALR with rs1 = x1/x5 and rd != rs1 (RISC-V return hint). If rd
+  // is the other link register it is also a call (pop then push).
   typedef enum logic [1:0] {
     BR_COND = 2'd0,  // BEQ/BNE/BLT/BGE/BLTU/BGEU
     BR_JAL  = 2'd1,  // JAL (always taken)

@@ -8,6 +8,7 @@ This directory contains directed benchmarks for evaluating the Stage 4 branch pr
 - `bp_nested` - nested loops to exercise repeated branch behavior
 - `bp_calls` - repeated function calls and returns
 - `bp_sort` - branch-heavy sorting workload
+- `bp_ras_multicall` - one leaf function called from four call sites and a two-level call chain called from two sites; the return target changes from call to call, so the BTB alone mispredicts most returns and a return-address stack should predict them. The call sites and function bodies are spaced so the measured branches do not share a BTB slot, which isolates the RAS effect from BTB aliasing
 
 ## Stress / negative cases
 

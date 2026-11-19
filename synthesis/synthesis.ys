@@ -8,6 +8,7 @@ verilog_defaults -add -Icode/
 read_slang -Icode \
     code/bp_pkg.sv \
     code/bp_stubs.sv \
+    code/ras.sv \
     code/btb.sv \
     code/bht.sv \
     code/branch_predictor.sv \
