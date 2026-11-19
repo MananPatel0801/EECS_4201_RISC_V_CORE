@@ -4,8 +4,8 @@
  * Description: Top of the Stage 4 branch predictor. Looks up the PC being
  * fetched in the BHT, BTB and RAS, combines their outputs into one
  * prediction for fetch, and routes the outcome resolved in EX back into
- * the tables. The tables are currently stubs (see bp_stubs.sv); each owner
- * swaps in the real table after its unit testbench passes.
+ * the tables. All three tables are the real modules (bht.sv, btb.sv,
+ * ras.sv); the stubs in bp_stubs.sv are no longer instantiated.
  *
  * Inputs:
  * 1) clk, rst      -- active-high synchronous reset
@@ -97,7 +97,7 @@ module branch_predictor
         .upd_kind_i   (x_upd_i.kind)
     );
 
-    ras_stub #(
+    ras #(
         .DEPTH(RAS_DEPTH)
     ) ras1 (
         .clk          (clk),
