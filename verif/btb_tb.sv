@@ -194,11 +194,11 @@ endmodule : btb_case
 module btb_tb;
     int pass_count = 0;
     int fail_count = 0;
-    logic done_default, done_one, done_two, done_sixteen, done_sixtyfour;
+    logic done_default, done_two, done_sixteen, done_sixtyfour;
 
     // Default size from bp_pkg, plus the edge sizes the sweep may use.
+    // 2 is the smallest table btb.sv allows.
     btb_case                              default_case   (.done_o(done_default));
-    btb_case #(.ENTRIES(1),  .TAG_W(4))   one_case       (.done_o(done_one));
     btb_case #(.ENTRIES(2),  .TAG_W(4))   two_case       (.done_o(done_two));
     btb_case #(.ENTRIES(16), .TAG_W(4))   sixteen_case   (.done_o(done_sixteen));
     btb_case #(.ENTRIES(64), .TAG_W(12))  sixtyfour_case (.done_o(done_sixtyfour));
@@ -206,11 +206,11 @@ module btb_tb;
     initial begin
         $dumpfile("btb_tb.vcd");
         $dumpvars(0, btb_tb);
-        wait (done_default && done_one && done_two && done_sixteen && done_sixtyfour);
-        pass_count = default_case.pass_count + one_case.pass_count +
+        wait (done_default && done_two && done_sixteen && done_sixtyfour);
+        pass_count = default_case.pass_count +
                      two_case.pass_count + sixteen_case.pass_count +
                      sixtyfour_case.pass_count;
-        fail_count = default_case.fail_count + one_case.fail_count +
+        fail_count = default_case.fail_count +
                      two_case.fail_count + sixteen_case.fail_count +
                      sixtyfour_case.fail_count;
         $display("=========================================");

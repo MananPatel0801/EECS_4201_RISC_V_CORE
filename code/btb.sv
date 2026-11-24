@@ -31,7 +31,7 @@
 module btb
     import bp_pkg::*;
 #(
-    parameter int unsigned ENTRIES = bp_pkg::BTB_ENTRIES,  // power of two
+    parameter int unsigned ENTRIES = bp_pkg::BTB_ENTRIES,  // power of two, at least 2
     parameter int unsigned TAG_W   = bp_pkg::BTB_TAG_BITS  // at least 1
 )(
     input  logic        clk,
@@ -46,10 +46,7 @@ module btb
     input  br_kind_e    upd_kind_i
 );
 
-    // A 1-entry table has no index bits; keep the index 1 bit wide and tie it
-    // to 0 so the arrays and slices stay legal.
-    localparam int unsigned IDX_W   = (ENTRIES > 1) ? $clog2(ENTRIES) : 0;
-    localparam int unsigned IDX_W_S = (IDX_W > 0) ? IDX_W : 1;
+    localparam int unsigned IDX_W = $clog2(ENTRIES);
 
     // ---------- Storage ---------- //
     // Targets are word-aligned, so only bits [31:2] are stored.
@@ -59,19 +56,11 @@ module btb
     br_kind_e          kind_q   [ENTRIES];
 
     // ---------- Index / tag split ---------- //
-    logic [IDX_W_S-1:0] lookup_idx, upd_idx;
-    logic [TAG_W-1:0]   lookup_tag, upd_tag;
+    logic [IDX_W-1:0] lookup_idx, upd_idx;
+    logic [TAG_W-1:0] lookup_tag, upd_tag;
 
-    generate
-        if (IDX_W == 0) begin : g_single_entry
-            assign lookup_idx = '0;
-            assign upd_idx    = '0;
-        end else begin : g_indexed
-            assign lookup_idx = lookup_pc_i[IDX_W+1:2];
-            assign upd_idx    = upd_pc_i[IDX_W+1:2];
-        end
-    endgenerate
-
+    assign lookup_idx = lookup_pc_i[IDX_W+1:2];
+    assign upd_idx    = upd_pc_i[IDX_W+1:2];
     assign lookup_tag = lookup_pc_i[IDX_W+TAG_W+1:IDX_W+2];
     assign upd_tag    = upd_pc_i[IDX_W+TAG_W+1:IDX_W+2];
 
@@ -100,8 +89,10 @@ module btb
 
     // ---------- Parameter checks ---------- //
     generate
-        if ((ENTRIES & (ENTRIES - 1)) != 0) begin : g_bad_entries
-            $error("btb: ENTRIES (%0d) must be a power of two", ENTRIES);
+        // At least 2 entries (like ras.sv): a 1-entry table has no index bits,
+        // and ENTRIES = 0 would pass the power-of-two test with no storage.
+        if (ENTRIES < 2 || (ENTRIES & (ENTRIES - 1)) != 0) begin : g_bad_entries
+            $error("btb: ENTRIES (%0d) must be a power of two and at least 2", ENTRIES);
         end
         if (TAG_W < 1) begin : g_bad_tag_w
             $error("btb: TAG_W must be at least 1");
