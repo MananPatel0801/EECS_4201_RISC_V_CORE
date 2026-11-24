@@ -22,9 +22,9 @@
  * the predicted target instead of PC + 4. The prediction travels with the
  * instruction through F/D and D/X (the *_pred registers) so execute can
  * check it. Only a mispredict redirects fetch and flushes; a correct
- * prediction costs no cycles. With the stub tables every prediction is
- * "not taken", so every taken branch/jump mispredicts, which is exactly
- * the Stage 2 behaviour.
+ * prediction costs no cycles. With BP_EN = 0 every prediction is "not
+ * taken", so every taken branch/jump mispredicts, which is exactly the
+ * Stage 2 behaviour.
  *
  * Inputs:
  * 1) clk
