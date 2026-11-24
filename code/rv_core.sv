@@ -392,7 +392,7 @@ module rv_core
 `ifndef SYNTHESIS
     // With BP_EN = 0 the predictor must never predict taken, otherwise the
     // baseline comparison is not a baseline.
-    always @(posedge clk) begin : chk_bp_off_never_taken
+    always_ff @(posedge clk) begin : chk_bp_off_never_taken
         if (!reset && !BP_EN)
             assert (!f_pred.taken)
                 else $error("rv_core: predicted taken with BP_EN = 0");

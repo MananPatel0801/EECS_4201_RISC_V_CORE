@@ -113,7 +113,7 @@ module btb
 
 `ifndef SYNTHESIS
     // An update with unknown bits would write garbage into the table.
-    always @(posedge clk) begin : chk_upd_known
+    always_ff @(posedge clk) begin : chk_upd_known
         if (!rst && upd_valid_i)
             assert (!$isunknown({upd_pc_i, upd_target_i, upd_kind_i}))
                 else $error("btb: update with unknown pc/target/kind");

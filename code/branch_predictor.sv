@@ -135,7 +135,7 @@ module branch_predictor
 `ifndef SYNTHESIS
     // Every instruction is 4-byte aligned, so a predicted target that is not
     // means a table stored or returned a corrupted address.
-    always @(posedge clk) begin : chk_pred_target_aligned
+    always_ff @(posedge clk) begin : chk_pred_target_aligned
         if (!rst)
             assert (!(f_pred_o.taken && (f_pred_o.target[1:0] != 2'b00)))
                 else $error("branch_predictor: misaligned predicted target %h", f_pred_o.target);
@@ -144,7 +144,7 @@ module branch_predictor
     // Only JAL/JALR can be calls. A call is BR_JAL, BR_JALR (plain push) or
     // BR_RET (pop then push, rd and rs1 different link registers). A
     // conditional branch marked as a call would push a bogus return address.
-    always @(posedge clk) begin : chk_call_kind
+    always_ff @(posedge clk) begin : chk_call_kind
         if (!rst)
             assert (!(x_upd_i.valid && x_upd_i.is_call &&
                       !(x_upd_i.kind inside {BR_JAL, BR_JALR, BR_RET})))
