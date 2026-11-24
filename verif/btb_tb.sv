@@ -105,13 +105,17 @@ module btb_case #(
         #1 check_lookup("after edge");
     endtask
 
-    // Look up one PC per index (with the given tag bits) without clocking.
+    // Look up one PC per index (with the given tag bits), one per cycle with
+    // the same timing as cycle(): set the PC at the falling edge, check
+    // before the rising edge. Update and reset are off, so the edges in
+    // between leave the table unchanged.
     task automatic scan_table(input logic [31:0] high_bits);
         upd_valid_i = 1'b0;
         rst = 1'b0;
         for (int i = 0; i < ENTRIES; i++) begin
+            @(negedge clk);
             lookup_pc_i = high_bits | 32'(i * 4);
-            #0.001 check_lookup("table scan");
+            #1 check_lookup("table scan");
         end
     endtask
 
