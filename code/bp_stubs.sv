@@ -18,6 +18,8 @@
  * Delete each stub once its real table has been swapped in.
  */
 
+`include "bp_pkg.sv"
+
 /* verilator lint_off UNUSEDSIGNAL */
 /* verilator lint_off UNUSEDPARAM */
 
