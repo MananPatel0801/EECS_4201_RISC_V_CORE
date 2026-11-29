@@ -102,6 +102,9 @@ module gshare_case #(
     endtask
 
     initial begin : test_main
+        int unsigned h;
+        int correct;
+        logic pred;
         done_o = 1'b0;
 
         // ---- Reset: every counter weakly not taken, history all zeros.
@@ -115,6 +118,29 @@ module gshare_case #(
         cycle(0, 1, 1, 32'h40, 0, 32'h40);
         cycle(0, 0, 1, 32'h40, 0, 32'h40);
         repeat (HIST + 1) cycle(0, 1, 1, 32'h44, 0, 32'h44);
+
+        // ---- The update trains the counter chosen by the CARRIED history:
+        // same PC, two different carried histories, two different counters.
+        cycle(1, 0, 0, 0, 0, 0);
+        repeat (2) cycle(0, 1, 1, 32'h80, 0, 32'h80);
+        if (HIST > 0) repeat (2) cycle(0, 1, 0, 32'h80, 1, 32'h80);
+        scan_table();
+
+        // ---- Pattern learning: one branch that alternates T, N, T, N ...
+        // Used the way the pipeline uses it: look up, carry ghr_o, then
+        // update with it. With history it must end up predicting every
+        // outcome correctly; a plain BHT (HIST = 0) cannot.
+        cycle(1, 0, 0, 0, 0, 0);
+        correct = 0;
+        for (int i = 0; i < 64; i++) begin
+            cycle(0, 0, 0, 0, 0, 32'h100);          // lookup only
+            h    = 32'(ghr_o);
+            pred = pred_taken_o;
+            if (i >= 32 && pred == logic'(i % 2 == 0)) correct++;
+            cycle(0, 1, logic'(i % 2 == 0), 32'h100, h, 32'h100);
+        end
+        if (HIST > 0)
+            check("alternating branch learned (last 32 correct)", 32'(correct), 32'd32);
 
         // ---- Reset wins over a valid update at the same edge.
         cycle(0, 1, 1, 0, 0, 0);
