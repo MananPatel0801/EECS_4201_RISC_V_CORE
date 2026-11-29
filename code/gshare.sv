@@ -101,4 +101,23 @@ module gshare
         end
     end
 
+    // ---------- Parameter checks ---------- //
+    generate
+        if ((ENTRIES & (ENTRIES - 1)) != 0) begin : g_bad_entries
+            $error("gshare: ENTRIES (%0d) must be a power of two", ENTRIES);
+        end
+        if (HIST > IDX_W) begin : g_hist_too_long
+            $error("gshare: HIST (%0d) must be at most log2(ENTRIES) (%0d)", HIST, IDX_W);
+        end
+    endgenerate
+
+`ifndef SYNTHESIS
+    // An update with unknown bits would corrupt a counter or the history.
+    always @(posedge clk) begin : chk_upd_known
+        if (!rst && upd_valid_i)
+            assert (!$isunknown({upd_pc_i, upd_taken_i, upd_ghr_i}))
+                else $error("gshare: update with unknown pc/outcome/history");
+    end
+`endif
+
 endmodule : gshare
