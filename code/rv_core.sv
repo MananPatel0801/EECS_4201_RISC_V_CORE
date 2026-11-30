@@ -361,6 +361,7 @@ module rv_core
         x_upd.pc     = d_x_pc;
         x_upd.taken  = x_taken;
         x_upd.target = e_res;
+        x_upd.ghr    = d_x_pred.ghr;  // gshare trains the index it looked up
         unique case (d_x_opcode)
             `B_TYPE: begin
                 x_upd.valid = 1'b1;
