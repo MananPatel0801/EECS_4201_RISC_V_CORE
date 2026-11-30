@@ -49,4 +49,11 @@ branch predicted not taken). All runs pass.
 | `bp_nested`        | 184/31   | 136/7    | 144/11         | 152/15                   |
 | `bp_pattern`       | 1235/255 | 987/131  | 741/8          | 745/10                   |
 | `bp_ras_multicall` | 3616/849 | 1942/12  | 1948/15        | 1952/17                  |
-| `bp_sort`          | 428/44   | 384/22   | 390/25         | 416/38
+| `bp_sort`          | 428/44   | 384/22   | 390/25         | 416/38                   |
+| **Total cycles**   | 7466     | 5308     | 4842           | 4894                     |
+
+gshare wins clearly on `bp_pattern` and `bp_alias`, where a branch's
+outcome depends on the branches before it. It loses a few cycles on the
+simple loops, because each new history value starts on a fresh, untrained
+counter before it warms up. Neither predictor wins everywhere, which is
+the case for a tournament predictor that picks between them per branch.
