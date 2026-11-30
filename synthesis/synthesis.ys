@@ -11,6 +11,7 @@ read_slang -Icode \
     code/ras.sv \
     code/btb.sv \
     code/bht.sv \
+    code/gshare.sv \
     code/branch_predictor.sv \
     code/branch_control.sv \
     code/decode.sv \

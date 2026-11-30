@@ -20,9 +20,12 @@
  * updates happen on the rising clock edge, and a lookup of an entry being
  * updated in the same cycle sees the old value (bp_pkg read-old rule).
  *
+ * Direction for conditional branches comes from the BHT, or from gshare
+ * when bp_pkg::USE_GSHARE = 1 (-DBP_USE_GSHARE=1). Both are always trained.
+ *
  * Prediction rule (from bp_pkg):
  *   BTB miss                    -> not taken, fetch goes to PC + 4
- *   BTB hit, BR_COND            -> taken = BHT counter MSB, target = BTB
+ *   BTB hit, BR_COND            -> taken = BHT/gshare counter MSB, target = BTB
  *   BTB hit, BR_JAL / BR_JALR   -> taken, target = BTB
  *   BTB hit, BR_RET, RAS valid  -> taken, target = RAS top
  *   BTB hit, BR_RET, RAS empty  -> taken, target = BTB (the last return
@@ -43,8 +46,9 @@ module branch_predictor
 
     // ---------- Table outputs (IF) ---------- //
     logic        bht_taken;
-    logic        gsh_taken;   // gshare's direction (trained, not yet used)
+    logic        gsh_taken;
     ghr_t        gsh_ghr;     // history gshare used for this lookup
+    logic        dir_taken;   // direction from whichever predictor is selected
     logic        btb_hit;
     logic [31:0] btb_target;
     br_kind_e    btb_kind;
@@ -102,6 +106,11 @@ module branch_predictor
         .upd_ghr_i    (x_upd_i.ghr)
     );
 
+    // Direction predictor for conditional branches: the BHT (bimodal) by
+    // default, gshare with USE_GSHARE = 1. Both are always trained, so a
+    // later tournament predictor can choose between them.
+    assign dir_taken = USE_GSHARE ? gsh_taken : bht_taken;
+
     btb #(
         .ENTRIES(BTB_ENTRIES),
         .TAG_W  (BTB_TAG_BITS)
@@ -139,7 +148,7 @@ module branch_predictor
             f_pred_o.hit = 1'b1;
             unique case (btb_kind)
                 BR_COND: begin
-                    f_pred_o.taken  = bht_taken;
+                    f_pred_o.taken  = dir_taken;
                     f_pred_o.target = btb_target;
                 end
                 BR_JAL, BR_JALR: begin
