@@ -43,6 +43,8 @@ module branch_predictor
 
     // ---------- Table outputs (IF) ---------- //
     logic        bht_taken;
+    logic        gsh_taken;   // gshare's direction (trained, not yet used)
+    ghr_t        gsh_ghr;     // history gshare used for this lookup
     logic        btb_hit;
     logic [31:0] btb_target;
     br_kind_e    btb_kind;
@@ -82,6 +84,24 @@ module branch_predictor
         .upd_taken_i  (x_upd_i.taken)
     );
 
+    // gshare trains on the same resolved conditional branches as the BHT.
+    // upd_ghr_i is the history this branch was looked up with, carried down
+    // the pipeline in bp_pred_t.ghr and sent back in bp_update_t.ghr.
+    gshare #(
+        .ENTRIES(BHT_ENTRIES),
+        .HIST   (GHR_BITS)
+    ) gshare1 (
+        .clk          (clk),
+        .rst          (rst),
+        .lookup_pc_i  (f_pc_i),
+        .pred_taken_o (gsh_taken),
+        .ghr_o        (gsh_ghr),
+        .upd_valid_i  (bht_upd_valid),
+        .upd_pc_i     (x_upd_i.pc),
+        .upd_taken_i  (x_upd_i.taken),
+        .upd_ghr_i    (x_upd_i.ghr)
+    );
+
     btb #(
         .ENTRIES(BTB_ENTRIES),
         .TAG_W  (BTB_TAG_BITS)
@@ -113,7 +133,8 @@ module branch_predictor
     // ---------- Combine into one prediction (IF) ---------- //
     always_comb begin : predict
         // Default: not taken, fetch falls through to PC + 4.
-        f_pred_o = '0;
+        f_pred_o     = '0;
+        f_pred_o.ghr = gsh_ghr;   // carried to EX so gshare trains this index
         if (BP_EN && btb_hit) begin
             f_pred_o.hit = 1'b1;
             unique case (btb_kind)
