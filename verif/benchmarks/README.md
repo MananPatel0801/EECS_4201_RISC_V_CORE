@@ -16,3 +16,37 @@ This directory contains directed benchmarks for evaluating the Stage 4 branch pr
 - `bp_alias` - branches designed to exercise predictor table aliasing
 
 The benchmarks are used to compare correctness, CPI, stalls, flushes, and predictor behavior against the Stage 2 baseline.
+
+## gshare
+
+`code/gshare.sv` is a second direction predictor for conditional branches.
+It indexes its 2-bit counters with `pc[IDX_W+1:2] ^ history`, where the
+history register holds the outcomes of the last `GHR_BITS` resolved
+conditional branches. The history is updated in EX (not speculatively), and
+the history each branch was looked up with travels down the pipeline in
+`bp_pred_t.ghr` and comes back in `bp_update_t.ghr`, so the update trains
+the same counter the prediction read.
+
+The BHT and gshare are both always trained. `USE_GSHARE` picks which one
+predicts direction:
+
+```
+make run TEST_DIR=stage4-benchmarks TEST=bp_pattern -C verif                                  # BHT (default)
+make run TEST_DIR=stage4-benchmarks TEST=bp_pattern -C verif EXTRA_FLAGS="-DBP_USE_GSHARE=1"  # gshare
+make run TEST_DIR=stage4-benchmarks TEST=bp_pattern -C verif EXTRA_FLAGS="-DBP_USE_GSHARE=1 -DBP_GHR_BITS=3"
+```
+
+## Results
+
+Cycles / mispredicts for each benchmark. "Stage 2" is `BP_EN = 0` (every
+branch predicted not taken). All runs pass.
+
+| Benchmark          | Stage 2  | BHT      | gshare, 3 bits | gshare, 5 bits (default) |
+|--------------------|----------|----------|----------------|--------------------------|
+| `bp_alias`         | 1685/384 | 1685/384 | 1433/258       | 1435/259                 |
+| `bp_calls`         | 230/59   | 120/4    | 126/7          | 130/9                    |
+| `bp_loop`          | 88/19    | 54/2     | 60/5           | 64/7                     |
+| `bp_nested`        | 184/31   | 136/7    | 144/11         | 152/15                   |
+| `bp_pattern`       | 1235/255 | 987/131  | 741/8          | 745/10                   |
+| `bp_ras_multicall` | 3616/849 | 1942/12  | 1948/15        | 1952/17                  |
+| `bp_sort`          | 428/44   | 384/22   | 390/25         | 416/38
