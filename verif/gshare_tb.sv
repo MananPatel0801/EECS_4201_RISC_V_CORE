@@ -4,7 +4,8 @@
  * Each gshare_case drives one gshare instance and compares every output
  * against a reference model kept in the testbench (counters + history,
  * computed with plain arithmetic rather than the DUT's bit slices).
- * gshare_tb runs the case at the default size from bp_pkg.
+ * gshare_tb runs the case at several table sizes and history lengths,
+ * including HIST = 0, where gshare must behave exactly like a plain BHT.
  *
  * Timing convention (same as tb_template): inputs change on the falling edge,
  * combinational outputs are checked before the rising edge, and clocked
@@ -101,6 +102,14 @@ module gshare_case #(
         end
     endtask
 
+    logic [31:0] random_state = 32'h4201_6a5e;
+    function automatic logic [31:0] next_random();
+        random_state = random_state ^ (random_state << 13);
+        random_state = random_state ^ (random_state >> 17);
+        random_state = random_state ^ (random_state << 5);
+        return random_state;
+    endfunction
+
     initial begin : test_main
         int unsigned h;
         int correct;
@@ -147,6 +156,19 @@ module gshare_case #(
         cycle(1, 1, 1, 0, 0, 0);
         scan_table();
 
+        // ---- Random traffic against the model: independent read/write PCs
+        // and a carried history that is sometimes the current one, sometimes
+        // not, so a DUT that uses the current GHR for updates is caught.
+        repeat (1000) begin
+            logic [31:0] ctl, wpc, rpc;
+            ctl = next_random();
+            wpc = next_random() & 32'h0000_0FFC;
+            rpc = (ctl[3]) ? wpc : (next_random() & 32'h0000_0FFC);
+            h   = ctl[4] ? m_ghr : next_random();
+            cycle(ctl[15:8] == 0, ctl[0], ctl[1], wpc, h, rpc);
+        end
+        scan_table();
+
         $display("gshare[%0d,h%0d]: %0d/%0d PASSED", ENTRIES, HIST,
                  pass_count, pass_count + fail_count);
         done_o = 1'b1;
@@ -156,17 +178,25 @@ endmodule : gshare_case
 module gshare_tb;
     int pass_count = 0;
     int fail_count = 0;
-    logic done_default;
+    logic done_default, done_bimodal, done_two, done_sixteen, done_sixtyfour;
 
-    // Default size and history length from bp_pkg.
-    gshare_case default_case (.done_o(done_default));
+    // Default from bp_pkg, HIST = 0 (must equal a plain BHT), and edge sizes.
+    gshare_case                             default_case   (.done_o(done_default));
+    gshare_case #(.ENTRIES(32), .HIST(0))   bimodal_case   (.done_o(done_bimodal));
+    gshare_case #(.ENTRIES(2),  .HIST(1))   two_case       (.done_o(done_two));
+    gshare_case #(.ENTRIES(16), .HIST(2))   sixteen_case   (.done_o(done_sixteen));
+    gshare_case #(.ENTRIES(64), .HIST(6))   sixtyfour_case (.done_o(done_sixtyfour));
 
     initial begin
         $dumpfile("gshare_tb.vcd");
         $dumpvars(0, gshare_tb);
-        wait (done_default);
-        pass_count = default_case.pass_count;
-        fail_count = default_case.fail_count;
+        wait (done_default && done_bimodal && done_two && done_sixteen && done_sixtyfour);
+        pass_count = default_case.pass_count + bimodal_case.pass_count +
+                     two_case.pass_count + sixteen_case.pass_count +
+                     sixtyfour_case.pass_count;
+        fail_count = default_case.fail_count + bimodal_case.fail_count +
+                     two_case.fail_count + sixteen_case.fail_count +
+                     sixtyfour_case.fail_count;
         $display("=========================================");
         $display("gshare_tb: %0d/%0d PASSED", pass_count, pass_count + fail_count);
         if (fail_count == 0) begin
