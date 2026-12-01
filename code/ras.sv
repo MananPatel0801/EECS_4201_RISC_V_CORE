@@ -35,6 +35,8 @@
  * 1) valid_o        stack is not empty
  * 2) top_o          predicted return address (top entry)
  */
+`include "bp_pkg.sv"
+
 module ras
   import bp_pkg::*;
 #(

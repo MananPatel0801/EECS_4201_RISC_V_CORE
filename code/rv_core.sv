@@ -32,6 +32,7 @@
  */
 
 `include "constants.svh"
+`include "bp_pkg.sv"
 
 module rv_core
   import bp_pkg::*;

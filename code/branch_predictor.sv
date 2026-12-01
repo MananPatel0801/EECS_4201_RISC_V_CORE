@@ -35,6 +35,8 @@
  * With BP_EN = 0 every prediction is "not taken", which is the Stage 2
  * baseline.
  */
+`include "bp_pkg.sv"
+
 module branch_predictor
     import bp_pkg::*;
 (
