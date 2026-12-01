@@ -1,3 +1,6 @@
+`ifndef BP_PKG_SV
+`define BP_PKG_SV
+
 /*
  * Package: bp_pkg
  *
@@ -153,3 +156,5 @@ package bp_pkg;
   endfunction
 
 endpackage : bp_pkg
+
+`endif

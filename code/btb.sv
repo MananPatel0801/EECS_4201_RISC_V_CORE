@@ -28,6 +28,8 @@
  * The tag is partial, so two PCs that share index and tag bits alias. That
  * only costs a mispredict: execute checks every prediction.
  */
+`include "bp_pkg.sv"
+
 module btb
     import bp_pkg::*;
 #(
