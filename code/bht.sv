@@ -2,6 +2,8 @@
  * Two-bit saturating branch history table; interface defined in bp_pkg.
  * Combinational lookup, synchronous active-high reset and updates.
  */
+`include "bp_pkg.sv"
+
 module bht #(
     parameter int unsigned ENTRIES = bp_pkg::BHT_ENTRIES
 )(

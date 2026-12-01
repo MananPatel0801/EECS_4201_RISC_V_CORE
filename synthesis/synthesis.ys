@@ -5,7 +5,7 @@ plugin -i slang
 # first setup the include paths
 verilog_defaults -add -Icode/
 
-read_slang -Icode \
+read_slang --single-unit -Icode \
     code/bp_pkg.sv \
     code/bp_stubs.sv \
     code/ras.sv \
