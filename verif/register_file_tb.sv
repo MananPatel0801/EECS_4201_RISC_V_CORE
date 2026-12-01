@@ -8,6 +8,9 @@
  * write to x0 must never forward. Stored values are read back through the
  * read ports with regwren low, so no bypass can mask the array contents.
  *
+ * With -DWF_EN=0 the bypass is off: the same reads must return the old array
+ * value instead, and every no-bypass check is unchanged.
+ *
  * Run with: make tb-register_file_tb -C verif/
  */
 `include "register_file.sv"
@@ -39,6 +42,14 @@ module register_file_tb;
       .rs1data_o(rs1data),
       .rs2data_o(rs2data)
   );
+
+  localparam bit WF = (`WF_EN != 0);
+
+  // Expected same-cycle read of the register being written: the new data with
+  // write-first, the old array value without it.
+  function automatic logic [DWIDTH-1:0] wf(logic [DWIDTH-1:0] new_v, logic [DWIDTH-1:0] old_v);
+    return WF ? new_v : old_v;
+  endfunction
 
   int pass_count = 0;
   int fail_count = 0;
@@ -91,22 +102,22 @@ module register_file_tb;
 
     // 1) rs1 == rd with regwren: bypass returns datawb this cycle, array holds it after the edge.
     drive(1'b0, 1'b1, 5'd5, 32'hA1A1_A1A1, 5'd5, 5'd6);
-    expect_eq("1 rs1 bypass", rs1data, 32'hA1A1_A1A1);
+    expect_eq("1 rs1 bypass", rs1data, wf(32'hA1A1_A1A1, 32'h0000_0005));
     expect_eq("1 rs2 unaffected (x6)", rs2data, 32'h0000_0006);
     tick();
     stored("1 x5 written", 5'd5, 32'hA1A1_A1A1);
 
     // 2a) rs2 == rd with regwren.
     drive(1'b0, 1'b1, 5'd5, 32'hB2B2_B2B2, 5'd6, 5'd5);
-    expect_eq("2a rs2 bypass", rs2data, 32'hB2B2_B2B2);
+    expect_eq("2a rs2 bypass", rs2data, wf(32'hB2B2_B2B2, 32'hA1A1_A1A1));
     expect_eq("2a rs1 unaffected (x6)", rs1data, 32'h0000_0006);
     tick();
     stored("2a x5 written", 5'd5, 32'hB2B2_B2B2);
 
     // 2b) rs1 == rs2 == rd with regwren.
     drive(1'b0, 1'b1, 5'd5, 32'hC3C3_C3C3, 5'd5, 5'd5);
-    expect_eq("2b rs1 bypass", rs1data, 32'hC3C3_C3C3);
-    expect_eq("2b rs2 bypass", rs2data, 32'hC3C3_C3C3);
+    expect_eq("2b rs1 bypass", rs1data, wf(32'hC3C3_C3C3, 32'hB2B2_B2B2));
+    expect_eq("2b rs2 bypass", rs2data, wf(32'hC3C3_C3C3, 32'hB2B2_B2B2));
     tick();
     stored("2b x5 written", 5'd5, 32'hC3C3_C3C3);
 
@@ -143,16 +154,16 @@ module register_file_tb;
 
     // 7) Back-to-back writes to x5: each cycle's read sees that cycle's datawb.
     drive(1'b0, 1'b1, 5'd5, 32'h1111_1111, 5'd5, 5'd5);
-    expect_eq("7 cycle 1 rs1", rs1data, 32'h1111_1111);
-    expect_eq("7 cycle 1 rs2", rs2data, 32'h1111_1111);
+    expect_eq("7 cycle 1 rs1", rs1data, wf(32'h1111_1111, 32'h0000_0000));
+    expect_eq("7 cycle 1 rs2", rs2data, wf(32'h1111_1111, 32'h0000_0000));
     tick();
     drive(1'b0, 1'b1, 5'd5, 32'h2222_2222, 5'd5, 5'd5);
-    expect_eq("7 cycle 2 rs1", rs1data, 32'h2222_2222);
-    expect_eq("7 cycle 2 rs2", rs2data, 32'h2222_2222);
+    expect_eq("7 cycle 2 rs1", rs1data, wf(32'h2222_2222, 32'h1111_1111));
+    expect_eq("7 cycle 2 rs2", rs2data, wf(32'h2222_2222, 32'h1111_1111));
     tick();
     drive(1'b0, 1'b1, 5'd5, 32'h3333_3333, 5'd5, 5'd5);
-    expect_eq("7 cycle 3 rs1", rs1data, 32'h3333_3333);
-    expect_eq("7 cycle 3 rs2", rs2data, 32'h3333_3333);
+    expect_eq("7 cycle 3 rs1", rs1data, wf(32'h3333_3333, 32'h2222_2222));
+    expect_eq("7 cycle 3 rs2", rs2data, wf(32'h3333_3333, 32'h2222_2222));
     tick();
     stored("7 x5 holds last write", 5'd5, 32'h3333_3333);
 
