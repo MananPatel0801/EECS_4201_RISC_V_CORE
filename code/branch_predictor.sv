@@ -21,7 +21,8 @@
  * updated in the same cycle sees the old value (bp_pkg read-old rule).
  *
  * Direction for conditional branches comes from the BHT, or from gshare
- * when bp_pkg::USE_GSHARE = 1 (-DBP_USE_GSHARE=1). Both are always trained.
+ * when bp_pkg::USE_GSHARE = 1 (-DBP_USE_GSHARE=1). gshare is only built
+ * when it is selected; the BHT is always built.
  *
  * Prediction rule (from bp_pkg):
  *   BTB miss                    -> not taken, fetch goes to PC + 4
@@ -88,27 +89,36 @@ module branch_predictor
         .upd_taken_i  (x_upd_i.taken)
     );
 
-    // gshare trains on the same resolved conditional branches as the BHT.
-    // upd_ghr_i is the history this branch was looked up with, carried down
-    // the pipeline in bp_pred_t.ghr and sent back in bp_update_t.ghr.
-    gshare #(
-        .ENTRIES(BHT_ENTRIES),
-        .HIST   (GHR_BITS)
-    ) gshare1 (
-        .clk          (clk),
-        .rst          (rst),
-        .lookup_pc_i  (f_pc_i),
-        .pred_taken_o (gsh_taken),
-        .ghr_o        (gsh_ghr),
-        .upd_valid_i  (bht_upd_valid),
-        .upd_pc_i     (x_upd_i.pc),
-        .upd_taken_i  (x_upd_i.taken),
-        .upd_ghr_i    (x_upd_i.ghr)
-    );
+    // gshare is only built when it predicts (USE_GSHARE = 1). Its history
+    // length is checked against the table size only then, so BHT-only builds
+    // can use any BHT_ENTRIES. It trains on the same resolved conditional
+    // branches as the BHT. upd_ghr_i is the history this branch was looked up
+    // with, carried down the pipeline in bp_pred_t.ghr and sent back in
+    // bp_update_t.ghr.
+    generate
+        if (USE_GSHARE) begin : g_gshare
+            gshare #(
+                .ENTRIES(BHT_ENTRIES),
+                .HIST   (GHR_BITS)
+            ) gshare1 (
+                .clk          (clk),
+                .rst          (rst),
+                .lookup_pc_i  (f_pc_i),
+                .pred_taken_o (gsh_taken),
+                .ghr_o        (gsh_ghr),
+                .upd_valid_i  (bht_upd_valid),
+                .upd_pc_i     (x_upd_i.pc),
+                .upd_taken_i  (x_upd_i.taken),
+                .upd_ghr_i    (x_upd_i.ghr)
+            );
+        end else begin : g_no_gshare
+            assign gsh_taken = 1'b0;
+            assign gsh_ghr   = '0;
+        end
+    endgenerate
 
     // Direction predictor for conditional branches: the BHT (bimodal) by
-    // default, gshare with USE_GSHARE = 1. Both are always trained, so a
-    // later tournament predictor can choose between them.
+    // default, gshare with USE_GSHARE = 1.
     assign dir_taken = USE_GSHARE ? gsh_taken : bht_taken;
 
     btb #(
