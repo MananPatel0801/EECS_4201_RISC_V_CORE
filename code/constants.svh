@@ -13,6 +13,14 @@ parameter logic [31:0] ZERO = 32'd0;
  * Define constants as required...
  */
 
+// Write-first register file switch. 1 (default): the register file returns a
+// same-cycle write to the decode read and the writeback/decode stall is off.
+// 0: Stage 2 behaviour (plain array read, hazard stall on W->D match).
+// Set per run with -DWF_EN=0.
+`ifndef WF_EN
+  `define WF_EN 1
+`endif
+
 // NOP
 `define NOP 32'h00000013
 
