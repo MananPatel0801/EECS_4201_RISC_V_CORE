@@ -113,7 +113,7 @@ module gshare
 
 `ifndef SYNTHESIS
     // An update with unknown bits would corrupt a counter or the history.
-    always @(posedge clk) begin : chk_upd_known
+    always_ff @(posedge clk) begin : chk_upd_known
         if (!rst && upd_valid_i)
             assert (!$isunknown({upd_pc_i, upd_taken_i, upd_ghr_i}))
                 else $error("gshare: update with unknown pc/outcome/history");
