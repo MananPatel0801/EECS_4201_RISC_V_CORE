@@ -128,7 +128,7 @@ module branch_predictor
                 end
                 BR_RET: begin
                     f_pred_o.taken  = 1'b1;
-                    f_pred_o.target = ras_valid ? ras_top : btb_target;
+                    f_pred_o.target = (RAS_EN && ras_valid) ? ras_top : btb_target;
                 end
             endcase
         end
