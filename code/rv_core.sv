@@ -22,9 +22,9 @@
  * the predicted target instead of PC + 4. The prediction travels with the
  * instruction through F/D and D/X (the *_pred registers) so execute can
  * check it. Only a mispredict redirects fetch and flushes; a correct
- * prediction costs no cycles. With the stub tables every prediction is
- * "not taken", so every taken branch/jump mispredicts, which is exactly
- * the Stage 2 behaviour.
+ * prediction costs no cycles. With BP_EN = 0 every prediction is "not
+ * taken", so every taken branch/jump mispredicts, which is exactly the
+ * Stage 2 behaviour.
  *
  * Inputs:
  * 1) clk
@@ -393,7 +393,7 @@ module rv_core
 `ifndef SYNTHESIS
     // With BP_EN = 0 the predictor must never predict taken, otherwise the
     // baseline comparison is not a baseline.
-    always @(posedge clk) begin : chk_bp_off_never_taken
+    always_ff @(posedge clk) begin : chk_bp_off_never_taken
         if (!reset && !BP_EN)
             assert (!f_pred.taken)
                 else $error("rv_core: predicted taken with BP_EN = 0");
@@ -612,6 +612,8 @@ module rv_core
     int unsigned perf_taken;         // of those, actually taken
     int unsigned perf_btb_hits;      // of those, BTB hit at fetch
     int unsigned perf_mispredicts;   // redirects from execute
+    int unsigned perf_false_hits;    // BTB hit at fetch on a non-branch
+    int unsigned perf_false_redirects; // of those, predicted taken (mispredicts)
     int unsigned perf_flush_cycles;  // cycles with flush asserted
     int unsigned perf_stall_cycles;  // cycles with stall asserted
 
@@ -622,6 +624,8 @@ module rv_core
             perf_taken         <= 0;
             perf_btb_hits      <= 0;
             perf_mispredicts   <= 0;
+            perf_false_hits      <= 0;
+            perf_false_redirects <= 0;
             perf_flush_cycles  <= 0;
             perf_stall_cycles  <= 0;
         end
@@ -631,6 +635,13 @@ module rv_core
                 if (x_upd.kind == BR_COND) perf_cond_branches <= perf_cond_branches + 1;
                 if (x_upd.taken)           perf_taken         <= perf_taken + 1;
                 if (d_x_pred.hit)          perf_btb_hits      <= perf_btb_hits + 1;
+            end
+            // A BTB alias can hit on an instruction that is not a branch or
+            // jump. It is not in perf_branches, so it is counted on its own
+            // and kept out of the mispredict rate. A bubble's d_x_pred is 0.
+            if (!x_upd.valid && d_x_pred.hit) begin
+                perf_false_hits <= perf_false_hits + 1;
+                if (x_mispredict) perf_false_redirects <= perf_false_redirects + 1;
             end
             if (x_mispredict) perf_mispredicts  <= perf_mispredicts + 1;
             if (flush)        perf_flush_cycles <= perf_flush_cycles + 1;
@@ -651,9 +662,13 @@ module rv_core
         $display("Taken            : %0d", perf_taken);
         $display("BTB hits         : %0d", perf_btb_hits);
         $display("Mispredicts      : %0d", perf_mispredicts);
+        $display("False hits       : %0d (non-branch BTB hits, %0d redirected)",
+                 perf_false_hits, perf_false_redirects);
+        // Branch mispredicts only: false-hit redirects are not branches.
         if (perf_branches > 0)
-            $display("Mispredict rate  : %0.2f%%",
-                     100.0 * real'(perf_mispredicts) / real'(perf_branches));
+            $display("Mispredict rate  : %0.2f%% (excluding false hits)",
+                     100.0 * real'(perf_mispredicts - perf_false_redirects) /
+                     real'(perf_branches));
         else
             $display("Mispredict rate  : N/A");
         $display("Flush cycles     : %0d", perf_flush_cycles);
