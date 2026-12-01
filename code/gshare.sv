@@ -33,6 +33,8 @@
  * edge, so a same-cycle lookup sees old values (bp_pkg read-old rule).
  * HIST = 0 makes this an ordinary BHT (index = PC bits only).
  */
+ `include "bp_pkg.sv"
+
 module gshare
     import bp_pkg::*;
 #(
