@@ -64,6 +64,12 @@ HAS_FLUSH := $(shell grep -E -q '\b(logic|wire|reg|input|output)\s+.*?\b(flush|s
 
 EXTRA_FLAGS += $(HAS_STALL) $(HAS_FLUSH)
 
+# Write-first register file switch: make sim ... WF_EN=0 (default 1, see code/constants.svh).
+# Use this instead of EXTRA_FLAGS=-DWF_EN=0, which would replace the flags above.
+ifdef WF_EN
+EXTRA_FLAGS += -DWF_EN=$(WF_EN)
+endif
+
 # --- VERILATOR BUILD ---
 compile-tb: $(SIM_DIR)
 	@if [ "$(QUIET_BUILD)" != "1" ]; then \
@@ -217,5 +223,6 @@ help:
 	@echo "  make run-all                                   (Alias for make sim-all if TEST_DIR is omitted)"
 	@echo "  make sim TEST_DIR=<folder_name>                (Runs ALL .x files in tests/<folder_name>/)"
 	@echo "  make sim TEST_DIR=<folder_name> TEST=<name>    (Runs tests/<folder_name>/<name>.x)"
+	@echo "  make sim TEST_DIR=<folder_name> WF_EN=0        (Stage 2 register file: no write-first, stall on W->D hazard)"
 	@echo "  make clean                                     (Deletes obj_dir, Sim, results, and wave outputs)"
 	@echo ""

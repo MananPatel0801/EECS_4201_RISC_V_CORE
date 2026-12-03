@@ -61,12 +61,16 @@
         end
     end
 
+    // WF_EN = 0 drops the bypass: a same-cycle read returns the old array
+    // value and rv_core stalls decode instead (Stage 2 behaviour).
+    localparam bit WRITE_FIRST = (`WF_EN != 0);
+
     // Combinational procedural block for reading from the register file.
     // Write-first: a read of the register being written this same cycle
     // returns the new value, so decode never needs to wait for writeback.
     always_comb begin
-        rs1data_o = (wren && rd_i == rs1_i) ? datawb_i : x[rs1_i];
-        rs2data_o = (wren && rd_i == rs2_i) ? datawb_i : x[rs2_i];
+        rs1data_o = (WRITE_FIRST && wren && rd_i == rs1_i) ? datawb_i : x[rs1_i];
+        rs2data_o = (WRITE_FIRST && wren && rd_i == rs2_i) ? datawb_i : x[rs2_i];
     end
 
 endmodule : register_file

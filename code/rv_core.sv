@@ -10,7 +10,8 @@
  * Hazards are handled by:
  * 1) hazard_unit: detects a load-use hazard, which stalls fetch/decode for
  *    one cycle. A writeback/decode same-cycle read needs no stall because
- *    the register file is write-first.
+ *    the register file is write-first (WF_EN = 1); with WF_EN = 0 it stalls
+ *    one cycle, as in Stage 2.
  * 2) forwarding_unit: forwards ALU/store-data results from the memory and
  *    writeback stages back into execute (and, for store data, into memory)
  *    so that most RAW hazards resolve without stalling.
@@ -56,6 +57,7 @@ module rv_core
     logic stall, flush, pc_en;
     logic x_mispredict;   // execute disagrees with the fetch prediction
     logic load_use;
+    logic wb_d_stall;     // W->D same-cycle hazard stall, only without write-first (WF_EN = 0)
     logic mx_bypass_rs1, mx_bypass_rs2;
     logic wx_bypass_rs1, wx_bypass_rs2;
     logic wm_bypass;
@@ -64,7 +66,7 @@ module rv_core
 
     // stall and flush logic instantiation
     stall_flush_logic stall_flush (
-        .hazard_i(load_use),
+        .hazard_i(load_use || wb_d_stall),
         .br_jump_i(x_mispredict),
         .pc_en_o(pc_en),
         .stall_o(stall),
@@ -547,12 +549,13 @@ module rv_core
         .load_use_o(load_use)
     );
 
-    // Debug only: marks cycles where the write-first bypass fires; drives nothing, kept for test_signals.gtkw.
-    /* verilator lint_off UNUSEDSIGNAL */
+    // W->D same-cycle hazard. With write-first (WF_EN = 1) the register file
+    // already returns the value, so this only marks cycles where the bypass
+    // fires (debug, kept for test_signals.gtkw). With WF_EN = 0 it stalls decode.
     logic wb_d_haz;
-    /* verilator lint_on UNUSEDSIGNAL */
     assign wb_d_haz = m_w_regwren && (m_w_rd != 5'd0) &&
                       ((m_w_rd == d_rs1) || (m_w_rd == d_rs2));
+    assign wb_d_stall = (`WF_EN == 0) && wb_d_haz;
 
     forwarding_unit forward1 (
         .d_x_rs1_i(d_x_rs1),
