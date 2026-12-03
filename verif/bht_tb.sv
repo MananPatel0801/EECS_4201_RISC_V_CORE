@@ -76,7 +76,7 @@ module bht_case #(
         #1;
         check("edge samples old prediction", sampled_prediction, old_prediction);
         if (reset_v) begin
-            for (int i = 0; i < ENTRIES; i++) model[i] = 1;
+            for (int i = 0; i < ENTRIES; i++) model[i] = int'(bp_pkg::CTR_RESET);
         end else if (valid_v) begin
             idx = index_of(update_pc);
             if (taken_v && model[idx] < 3) model[idx]++;
@@ -98,11 +98,11 @@ module bht_case #(
 
     initial begin
         done_o = 0;
-        // Proves every entry starts weakly not taken after synchronous reset.
+        // Proves every entry starts at CTR_RESET after synchronous reset.
         rst = 1;
         @(posedge clk);
         #1;
-        for (int i = 0; i < ENTRIES; i++) model[i] = 1;
+        for (int i = 0; i < ENTRIES; i++) model[i] = int'(bp_pkg::CTR_RESET);
         scan_table();
 
         // Exercise every state transition, both saturation limits, and every

@@ -114,6 +114,9 @@
 `ifndef BP_ENABLE
   `define BP_ENABLE 1
 `endif
+`ifndef BP_RAS_ENABLE
+  `define BP_RAS_ENABLE 1
+`endif
 `ifndef BP_GHR_BITS
   `define BP_GHR_BITS 2
 `endif
@@ -129,6 +132,7 @@ package bp_pkg;
   parameter int unsigned BTB_TAG_BITS = `BP_BTB_TAG_BITS;  // partial tag width
   parameter int unsigned RAS_DEPTH    = `BP_RAS_DEPTH;     // power of two, at least 2
   parameter bit          BP_EN        = `BP_ENABLE;        // 0 = Stage 2 behaviour
+  parameter bit          RAS_EN       = `BP_RAS_ENABLE;    // 0 = returns predicted from the BTB only
   parameter int unsigned GHR_BITS     = `BP_GHR_BITS;      // gshare history length, <= BHT_IDX_W when USE_GSHARE = 1
   parameter bit          USE_GSHARE   = `BP_USE_GSHARE;    // direction: 0 = BHT, 1 = gshare
 
