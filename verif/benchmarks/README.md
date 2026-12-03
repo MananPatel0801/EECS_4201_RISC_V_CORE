@@ -16,3 +16,50 @@ This directory contains directed benchmarks for evaluating the Stage 4 branch pr
 - `bp_alias` - branches designed to exercise predictor table aliasing
 
 The benchmarks are used to compare correctness, CPI, stalls, flushes, and predictor behavior against the Stage 2 baseline.
+
+## gshare
+
+`code/gshare.sv` is a second direction predictor for conditional branches.
+It indexes its 2-bit counters with `pc[IDX_W+1:2] ^ history`, where the
+history register holds the outcomes of the last `GHR_BITS` resolved
+conditional branches (default 2). The history is updated in EX when a
+branch resolves, not speculatively at fetch, so a flush never touches it:
+wrong-path branches are squashed before they reach EX. The history each
+branch was looked up with travels down the pipeline in `bp_pred_t.ghr` and
+comes back in `bp_update_t.ghr`, so the update trains the same counter the
+prediction read.
+
+The BHT is the default. `USE_GSHARE` switches direction prediction to
+gshare, and gshare is only built when it is selected:
+
+```
+make run TEST_DIR=stage4-benchmarks TEST=bp_pattern -C verif                                  # BHT (default)
+make run TEST_DIR=stage4-benchmarks TEST=bp_pattern -C verif EXTRA_FLAGS="-DBP_USE_GSHARE=1"  # gshare, 2 bits
+make run TEST_DIR=stage4-benchmarks TEST=bp_pattern -C verif EXTRA_FLAGS="-DBP_USE_GSHARE=1 -DBP_GHR_BITS=3"
+```
+
+With gshare on, `GHR_BITS` must be at most log2(`BHT_ENTRIES`).
+
+## Results
+
+Cycles / mispredicts for each benchmark. "Stage 2" is `BP_EN = 0` (every
+branch predicted not taken). All runs pass.
+
+| Benchmark          | Stage 2  | BHT      | gshare, 2 bits (default) | gshare, 3 bits | gshare, 5 bits |
+|--------------------|----------|----------|--------------------------|----------------|----------------|
+| `bp_alias`         | 1685/384 | 1685/384 | 1433/258                 | 1433/258       | 1435/259       |
+| `bp_calls`         | 230/59   | 120/4    | 124/6                    | 126/7          | 130/9          |
+| `bp_loop`          | 88/19    | 54/2     | 58/4                     | 60/5           | 64/7           |
+| `bp_nested`        | 184/31   | 136/7    | 140/9                    | 144/11         | 152/15         |
+| `bp_pattern`       | 1235/255 | 987/131  | 741/8                    | 741/8          | 745/10         |
+| `bp_ras_multicall` | 3616/849 | 1942/12  | 1946/14                  | 1948/15        | 1952/17        |
+| `bp_sort`          | 428/44   | 384/22   | 394/27                   | 390/25         | 416/38         |
+| **Total cycles**   | 7466     | 5308     | 4836                     | 4842           | 4894           |
+
+gshare wins clearly on `bp_pattern` and `bp_alias`, where a branch's
+outcome depends on the branches before it. It loses a few cycles on the
+simple loops, because each new history value starts on a fresh, untrained
+counter before it warms up. A longer history makes that warm-up cost
+bigger, which is why 2 bits is the best setting here. Neither predictor
+wins everywhere, which is the case for a tournament predictor that picks
+between them per branch.
