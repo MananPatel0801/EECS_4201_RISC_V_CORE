@@ -47,6 +47,23 @@ Return-address stack:
 - `deep_rec` - recursion 32 deep from two call sites, overflows small stacks
 - `mutual` - two mutually recursive functions
 
+## Running the predictor matrix
+
+```
+verif/scripts/run_matrix.sh [--quick] [competition_dir]
+```
+
+Writes `results/<timestamp>/matrix.csv` (one row per test) and `matrix.md`
+(geomean CPI and totals per group). Configs run one at a time with
+`make clean` before each; do not start a second run or `make` in the same
+checkout. `competition_dir` is a local folder of competition `.x` files and is
+skipped if absent.
+
+- Main matrix: `WF_EN` 0/1 x predictor off, BHT+BTB, BHT+BTB+RAS, gshare (2-bit history)
+- Sweeps at `WF_EN=0`: RAS depth 2/4/6/8/16 and gshare history 0-5 (`--quick` skips these)
+
+`ras.sv` only accepts power-of-two depths, so depth 6 is listed as not built.
+
 ## gshare
 
 `code/gshare.sv` is a second direction predictor for conditional branches.
