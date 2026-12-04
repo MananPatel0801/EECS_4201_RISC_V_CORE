@@ -36,6 +36,7 @@ Branch-heavy:
 - `qsort` - recursive quicksort
 - `list_bst` - linked-list walk, recursive BST insert and in-order traversal
 - `interp` - bytecode interpreter around a `switch` (gcc emits a jump table with an indirect `jr` at `-O2`, a compare chain at `-O0`)
+- `interp_o2` - `interp.c` built at `-O2`, so the dispatch goes through the jump table
 - `strops` - `strlen`/`strcmp` style loops
 - `sieve` - Sieve of Eratosthenes
 - `nqueens` - backtracking, first solution of 6 queens
@@ -50,7 +51,7 @@ Return-address stack:
 ## Running the predictor matrix
 
 ```
-verif/scripts/run_matrix.sh [--quick] [competition_dir]
+verif/scripts/run_matrix.sh [--quick] [--only=<group>] [competition_dir]
 ```
 
 Writes `results/<timestamp>/matrix.csv` (one row per test) and `matrix.md`
@@ -61,6 +62,7 @@ skipped if absent.
 
 - Main matrix: `WF_EN` 0/1 x predictor off, BHT+BTB, BHT+BTB+RAS, gshare (2-bit history)
 - Sweeps at `WF_EN=0`: RAS depth 2/4/6/8/16 and gshare history 0-5 (`--quick` skips these)
+- `--only=competition|stage4|new-branch|new-ras` runs the main matrix for one group
 
 `ras.sv` only accepts power-of-two depths, so depth 6 is listed as not built.
 

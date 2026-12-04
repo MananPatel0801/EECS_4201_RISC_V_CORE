@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Predictor / register-file matrix. Configs run strictly one at a time (they
 # share verif/obj_dir), with `make clean` before each.
-# Usage: verif/scripts/run_matrix.sh [--quick] [competition_dir]
+# Usage: verif/scripts/run_matrix.sh [--quick] [--only=<group>] [competition_dir]
 #   --quick          main matrix only (no RAS depth or gshare history sweeps)
+#   --only=<group>   main matrix for one group: competition, stage4 (includes
+#                    branch-6), new-branch or new-ras
 #   competition_dir  folder of competition .x files; skipped if absent
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -10,11 +12,13 @@ VERIF="$ROOT/verif"
 TESTS="$VERIF/tests"
 
 QUICK=0
+ONLY=""
 COMP=""
 for a in "$@"; do
     case "$a" in
         --quick) QUICK=1 ;;
-        -*) echo "usage: $0 [--quick] [competition_dir]" >&2; exit 2 ;;
+        --only=competition|--only=stage4|--only=new-branch|--only=new-ras) ONLY="${a#--only=}"; QUICK=1 ;;
+        -*) echo "usage: $0 [--quick] [--only=<group>] [competition_dir]" >&2; exit 2 ;;
         *) COMP="$a" ;;
     esac
 done
@@ -42,7 +46,7 @@ endmodule
 bind rv_core insn_count insn_count_i(.clk(clk), .reset(reset), .wb_pc(wb_wb1.pc_i));
 SV
 
-NEW_BRANCH="bsearch qsort list_bst interp strops sieve nqueens"
+NEW_BRANCH="bsearch qsort list_bst interp interp_o2 strops sieve nqueens"
 NEW_RAS="fib2 helpers deep_rec mutual"
 BRANCH6="bp_alias bp_calls bp_loop bp_nested bp_pattern bp_sort"
 
@@ -50,6 +54,9 @@ FAILED=0
 
 # field <label> <log>: the number after "label :"
 field() { sed -n "s/^$1[[:space:]]*:[[:space:]]*\([0-9.]*\).*/\1/p" "$2" | tail -n1; }
+
+# want <group>: true unless --only picked another one
+want() { [ -z "$ONLY" ] || [ "$ONLY" = "$1" ]; }
 
 # run_test <group[ group]> <x file>   (uses SWEEP, CFG, WF)
 run_test() {
@@ -83,17 +90,23 @@ run_config() {
         echo "$SWEEP,$CFG,$WF,-,-,BUILD_FAIL,,,,,,," >> "$CSV"
         return
     fi
-    if [ -n "$COMP" ]; then
+    if [ -n "$COMP" ] && want competition; then
         for x in "$COMP"/*.x; do run_test competition "$x"; done
     fi
-    for x in "$TESTS"/stage4-benchmarks/*.x; do
-        n="$(basename "$x" .x)"
-        groups=stage4-7
-        case " $BRANCH6 " in *" $n "*) groups="branch-6 stage4-7" ;; esac
-        run_test "$groups" "$x"
-    done
-    for n in $NEW_BRANCH; do run_test new-branch "$TESTS/stage4-extended/$n.x"; done
-    for n in $NEW_RAS; do run_test new-ras "$TESTS/stage4-extended/$n.x"; done
+    if want stage4; then
+        for x in "$TESTS"/stage4-benchmarks/*.x; do
+            n="$(basename "$x" .x)"
+            groups=stage4-7
+            case " $BRANCH6 " in *" $n "*) groups="branch-6 stage4-7" ;; esac
+            run_test "$groups" "$x"
+        done
+    fi
+    if want new-branch; then
+        for n in $NEW_BRANCH; do run_test new-branch "$TESTS/stage4-extended/$n.x"; done
+    fi
+    if want new-ras; then
+        for n in $NEW_RAS; do run_test new-ras "$TESTS/stage4-extended/$n.x"; done
+    fi
 }
 
 for wf in 0 1; do
