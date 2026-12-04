@@ -44,7 +44,7 @@ Return-address stack:
 
 - `fib2` - recursive Fibonacci with two call sites
 - `helpers` - one small helper called from five call sites
-- `deep_rec` - recursion 32 deep, overflows small stacks
+- `deep_rec` - recursion 32 deep from two call sites, overflows small stacks
 - `mutual` - two mutually recursive functions
 
 ## gshare
