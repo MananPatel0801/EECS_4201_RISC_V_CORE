@@ -17,6 +17,36 @@ This directory contains directed benchmarks for evaluating the Stage 4 branch pr
 
 The benchmarks are used to compare correctness, CPI, stalls, flushes, and predictor behavior against the Stage 2 baseline.
 
+## C benchmarks
+
+Self-checking C programs built for RV32I with no libc or libgcc, ending with
+the same ECALL convention as the `bp_*` programs (`x1 = 1` on pass).
+`./build.sh` rebuilds the `-O0` images committed here; copies for the harness
+are in `verif/tests/stage4-extended/`:
+
+```
+make sim TEST_DIR=stage4-extended -C verif/
+```
+
+Each is sized to stay under the testbench's 10000-cycle limit.
+
+Branch-heavy:
+
+- `bsearch` - many binary searches over a sorted array
+- `qsort` - recursive quicksort
+- `list_bst` - linked-list walk, recursive BST insert and in-order traversal
+- `interp` - bytecode interpreter around a `switch` (gcc emits a jump table with an indirect `jr` at `-O2`, a compare chain at `-O0`)
+- `strops` - `strlen`/`strcmp` style loops
+- `sieve` - Sieve of Eratosthenes
+- `nqueens` - backtracking, first solution of 6 queens
+
+Return-address stack:
+
+- `fib2` - recursive Fibonacci with two call sites
+- `helpers` - one small helper called from five call sites
+- `deep_rec` - recursion 32 deep, overflows small stacks
+- `mutual` - two mutually recursive functions
+
 ## gshare
 
 `code/gshare.sv` is a second direction predictor for conditional branches.
