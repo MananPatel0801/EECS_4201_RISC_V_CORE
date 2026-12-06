@@ -1,17 +1,16 @@
-# Two taken conditional branches, consecutive on the executed path.
-# The second branch is the first instruction at the first branch's target.
-# Each redirect must squash its two younger register writes. The second
-# branch must survive recovery from the first redirect and redirect again.
-# Static branch addresses are 12 bytes apart; no non-branch instruction
-# executes between them. This checks baseline control flow, not predictor
-# state, update arbitration, or consecutive-cycle predictor requests.
+# Two cold taken branches linked by their targets. The first BEQ redirects
+# in EX to the second BEQ, which must then reach EX and redirect to reached.
+# The branches are consecutive on the executed path. Recovery refills the
+# pipeline between them.
+# PASS requires both wrong-path marker pairs (x5/x6 and x7/x8) to remain
+# zero and exactly one visit to reached (x9 = 1). The ECALL signature is
+# x1 = 1 for PASS or x1 = 0 for FAIL.
 #
 # Assemble/link at 0x01000000 using -march=rv32i -mabi=ilp32, --no-relax;
 # objcopy .text to binary, then emit each four bytes as one little-endian
 # eight-digit hex word per line in back-to-back.x.
-# Run from the repository root with the existing package-order workaround:
-# sources="$(pwd)/code/bp_pkg.sv $(find "$(pwd)/code" -maxdepth 1 -name '*.sv' ! -name bp_pkg.sv | sort)"
-# make -C verif sim TEST_DIR=stage4-directed TEST=back-to-back DESIGN_SRCS="$sources"
+# Run from the repository root:
+# make -C verif sim TEST_DIR=stage4-directed TEST=back-to-back
 
     .option norvc
     .option norelax

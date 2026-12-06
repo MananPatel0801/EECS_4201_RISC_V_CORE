@@ -1,16 +1,16 @@
-# Branch immediately after a load-use stall (RV32I baseline correctness).
-# lw in EX and bne in decode both name x9: hazard_unit must stall.
-# x9 starts at zero, so using stale data would incorrectly fall through.
-# The loaded 1 makes the branch taken; both younger writes must be squashed.
-# Scratch byte offset 512 is outside this program's instruction image.
-# This tests architectural recovery, not predictor state or update gating.
+# Load-use interlock followed by taken-branch recovery. The store writes 1
+# at byte offset 512, outside the instruction image. When LW is in EX and
+# BNE reads x9 in decode, the interlock holds fetch/decode and inserts an
+# EX bubble. The branch then compares the forwarded 1 against x0. A stale
+# zero would fall through and allow the wrong-path writes to reach WB.
+# PASS requires x5 = x6 = 0 and one visit to taken (x7 = 1). The testbench
+# checks x1 after ECALL, with 1 for PASS and 0 for FAIL.
 #
 # Assemble/link at 0x01000000 using -march=rv32i -mabi=ilp32, --no-relax;
 # objcopy .text to binary, then emit each four bytes as one little-endian
 # eight-digit hex word per line in branch-after-stall.x.
-# Run from the repository root, with the existing package-order workaround:
-# sources="$(pwd)/code/bp_pkg.sv $(find "$(pwd)/code" -maxdepth 1 -name '*.sv' ! -name bp_pkg.sv | sort)"
-# make -C verif sim TEST_DIR=stage4-directed TEST=branch-after-stall DESIGN_SRCS="$sources"
+# Run from the repository root:
+# make -C verif sim TEST_DIR=stage4-directed TEST=branch-after-stall
 
     .option norvc
     .option norelax

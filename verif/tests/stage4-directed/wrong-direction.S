@@ -1,12 +1,8 @@
-# Taken-branch direction recovery: architectural baseline test.
-# The current core fetches sequentially, then redirects a taken branch in EX.
-# Both younger instructions must be squashed. Separate markers detect either
-# wrong-path instruction retiring; x0 operands avoid branch data hazards.
-#
-# PASS now means redirect/squash correctness on the current baseline core.
-# A dynamic predictor is not integrated: predicted-vs-actual direction and
-# recovery from a predicted-taken/actual-not-taken branch await integration.
-# No predictor state, update gating, target prediction, or aliasing is checked.
+# Cold taken-branch recovery. The first fetch at direction_branch misses
+# in the BTB and falls through. The always-taken BEQ uses x0 operands, so
+# EX can redirect without waiting for operand data.
+# At taken, x5 and x6 must both be zero after the two wrong-path writes
+# are squashed. The ECALL signature is x1 = 1 for PASS or x1 = 0 for FAIL.
 #
 # Rebuild using an existing GNU RISC-V toolchain (no compressed instructions):
 # riscv64-unknown-elf-as -march=rv32i -mabi=ilp32 -o /tmp/wrong-direction.o wrong-direction.S
@@ -15,10 +11,7 @@
 # Convert each successive four binary bytes to one little-endian 8-digit hex
 # word per line in wrong-direction.x, as used by the existing .x tests.
 # Run from the repository root:
-# The current Makefile's wildcard lists bht.sv before bp_pkg.sv. Supply the
-# package first on the command line (no Makefile change required):
-# sources="$(pwd)/code/bp_pkg.sv $(find "$(pwd)/code" -maxdepth 1 -name '*.sv' ! -name bp_pkg.sv | sort)"
-# make -C verif sim TEST_DIR=stage4-directed TEST=wrong-direction DESIGN_SRCS="$sources"
+# make -C verif sim TEST_DIR=stage4-directed TEST=wrong-direction
 
     .option norvc
     .option norelax
