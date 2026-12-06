@@ -23,6 +23,12 @@ The following files are present in the `code` directory:
 - `writeback.sv`: Implements the writeback stage
 - `stall_flush_logic.sv`: Implements the stall and flush logic
 
+## Stage 4 Bimodal predictor
+
+- [Design](docs/bimodal_predictor.md) — Counter behavior, PC indexing, configuration, and pipeline integration.
+- [Performance analysis](docs/bimodal_performance.md) — Reported benchmark results for Bimodal, Gshare, and prediction disabled.
+- [Verification guide](docs/bimodal_verification.md) — Commands for the standalone testbench, parameter sweep, and directed tests, with guidance on reading results.
+
 ## Write-first register file switch
 The register file is write-first by default (`WF_EN=1`): decode sees a value writeback commits in the same cycle, and the hazard stall for that case is off. To get the Stage 2 behaviour (plain register read, one-cycle stall on a writeback/decode match) build with `WF_EN=0`, e.g. `make sim TEST_DIR=local-tests WF_EN=0 -C verif/`. Use the `WF_EN=` make variable rather than `EXTRA_FLAGS=-DWF_EN=0`, which would drop the stall/flush flags the Makefile adds. The default is defined in `code/constants.svh`. `make tb-register_file_tb -C verif/` checks the write-first reads; its `WF_EN=0` expectations are the old array values.
 
