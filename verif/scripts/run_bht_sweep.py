@@ -67,6 +67,9 @@ def main():
     print(f"Results: {output}", flush=True)
     print("Correctness only; fixed-size regression instances also run.", flush=True)
     rows = []
+    # Rebuild bht_tb for each BP_BHT_ENTRIES value. Only its default
+    # instance changes size. The 1-, 2-, 16-, and 64-entry instances
+    # run in every build.
     for size in (16, 32, 64, 128, 256):
         case = output / str(size)
         case.mkdir()
@@ -84,11 +87,16 @@ def main():
             {"build": command, "run": [str(binary)]}, indent=2) + "\n",
             encoding="utf-8")
         print(f"BHT[{size}]: building and running...", flush=True)
+        # Build and simulation have separate logs and timeouts. A failed
+        # build skips simulation for this size.
         error = run_logged(command, case, case / "build.log", args.build_timeout)
         checks = "-"
         if error is None:
             error = run_logged([str(binary)], case, case / "run.log", args.run_timeout)
         if error is None:
+            # Require both the PASS line for the requested size and the
+            # overall marker, which includes the fixed-size instances.
+            # The check count comes from the size-specific PASS line.
             text = (case / "run.log").read_text(encoding="utf-8", errors="replace")
             match = re.search(rf"^BHT\[{size}\]: PASS \((\d+) prediction checks\)$",
                               text, re.MULTILINE)
@@ -96,6 +104,8 @@ def main():
                 error = "missing size-specific or overall PASS; see run.log"
             else:
                 checks = match.group(1)
+        # A subprocess error or missing PASS marker fails this row.
+        # Continue the sweep so the summary covers all requested sizes.
         status = "FAIL" if error else "PASS"
         rows.append(f"{size:>7}  {status:<6}  {checks:>10}  {error or 'completed'}")
         summary = "BHT correctness sweep (no performance measurements)\n"
