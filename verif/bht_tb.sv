@@ -14,6 +14,8 @@ module bht_case #(
     logic [31:0] lookup_pc_i = 0, upd_pc_i = 0;
     logic upd_valid_i = 0, upd_taken_i = 0;
     logic pred_taken_o;
+    // The reference model tracks integer counter states. The checks compare
+    // only the prediction bit, which is taken for states 2 and 3.
     int model [ENTRIES];
     int checks = 0;
     // Template-style totals include prediction and edge-sampling checks.
@@ -27,6 +29,7 @@ module bht_case #(
     // Sample in the active region, before the DUT's nonblocking update.
     always @(posedge clk) sampled_prediction = pred_taken_o;
 
+    // Word address modulo table size models both aliasing and the one-entry case.
     function automatic int index_of(input logic [31:0] pc);
         return int'((pc >> 2) % ENTRIES);
     endfunction
@@ -98,15 +101,17 @@ module bht_case #(
 
     initial begin
         done_o = 0;
-        // Proves every entry starts at CTR_RESET after synchronous reset.
+        // Check every entry's reset direction. The subsequent taken stimulus
+        // checks the weak state by expecting a change on the first update.
         rst = 1;
         @(posedge clk);
         #1;
         for (int i = 0; i < ENTRIES; i++) model[i] = int'(bp_pkg::CTR_RESET);
         scan_table();
 
-        // Exercise every state transition, both saturation limits, and every
-        // entry. Lookup/update collision crosses the prediction threshold.
+        // Drive each entry up to 3 and down to 0, with extra updates at both
+        // endpoints to catch wraparound. Lookup uses the update PC so the
+        // threshold crossings also check the read-old timing.
         for (int i = 0; i < ENTRIES; i++) begin
             repeat (4) cycle(0, 1, 1, 32'(i * 4), 32'(i * 4));
             repeat (5) cycle(0, 1, 0, 32'(i * 4), 32'(i * 4));
@@ -115,7 +120,8 @@ module bht_case #(
             scan_table();
         end
 
-        // Higher address bits alias; both lookup and update ignore PC[1:0].
+        // PC 0, PC ENTRIES*4, and 0x80000003 share index zero for the tested
+        // power-of-two sizes. Read and train through those aliases.
         cycle(0, 1, 1, 0, 0);
         cycle(0, 1, 1, 32'(ENTRIES * 4), 0);
         cycle(0, 0, 0, 0, 32'h8000_0003);
@@ -152,6 +158,7 @@ module bht_tb;
     int pass_count = 0;
     int fail_count = 0;
     logic done_default, done_one, done_two, done_sixteen, done_sixtyfour;
+    // The sweep changes the default-sized case. Fixed sizes run in every build.
     bht_case default_case (.done_o(done_default));
     bht_case #(.ENTRIES(1)) one_case (.done_o(done_one));
     bht_case #(.ENTRIES(2)) two_case (.done_o(done_two));
