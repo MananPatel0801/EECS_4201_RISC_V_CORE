@@ -158,5 +158,40 @@ initial begin
       $display("===========================================\n");
    endfunction
 
+`ifdef BP_TRACE
+   // Per-cycle predictor trace, off by default. +TRACE_START=S and
+   // +TRACE_CYCLES=N print N cycles starting at cycle S after reset
+   // (defaults: S=0, N=0 meaning the whole run). Read-only
+   // references into rv_core: F is the instruction being fetched, X is the
+   // one in execute. RAS push/pop are the EX-stage events that train the stack.
+   int trace_cyc = 0;
+   int trace_max = 0;
+   int trace_start = 0;
+   initial begin
+      void'($value$plusargs("TRACE_CYCLES=%d", trace_max));
+      void'($value$plusargs("TRACE_START=%d", trace_start));
+   end
+
+   always_ff @(posedge clk) begin : bp_trace
+      if (!rst) trace_cyc <= trace_cyc + 1;
+      if (!rst && trace_cyc >= trace_start && (trace_max == 0 || trace_cyc < trace_start + trace_max)) begin
+         if (trace_cyc == trace_start)
+            $display("cyc | F: pc       pred target    btb | X: pc       taken target   | ras | flags");
+         $display("%3d | F: %h  %s %h  %s | X: %h  %s %h | %s%s | %s%s%s",
+            trace_cyc,
+            hut.pc,
+            hut.f_pred.taken ? "T" : "-", hut.f_pred.taken ? hut.f_pred.target : 32'h0,
+            hut.bp1.btb_hit ? "hit" : "   ",
+            hut.d_x_pc,
+            hut.x_taken ? "T" : "-", hut.x_taken ? hut.e_res : 32'h0,
+            hut.x_upd.valid && hut.x_upd.is_call ? "push" : "    ",
+            hut.x_upd.valid && hut.x_upd.kind == bp_pkg::BR_RET ? " pop" : "    ",
+            hut.x_mispredict ? "MISPREDICT " : "",
+            hut.stall ? "stall " : "",
+            hut.flush ? "flush" : "");
+      end
+   end
+`endif
+
 endmodule: top_tb
 
