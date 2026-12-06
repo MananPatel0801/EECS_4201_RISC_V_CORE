@@ -21,9 +21,11 @@ module bht #(
     ctr_t counters [ENTRIES];
     logic [IDX_W-1:0] lookup_idx, upd_idx;
 
-    // Word-aligned PCs: ignore alignment bits and all bits above the index.
+    // Fetch and EX each index by the low bits of their word PC. The table is
+    // untagged, so PCs with the same index share a counter.
     generate
         if (ENTRIES == 1) begin : g_single_entry
+            // A one-entry table needs no PC bits for either index.
             assign lookup_idx = '0;
             assign upd_idx = '0;
         end else begin : g_indexed
@@ -32,14 +34,18 @@ module bht #(
         end
     endgenerate
 
-    // No update bypass: a consumer at the rising edge sees the old counter.
+    // The counter MSB gives the combinational prediction. If IF samples the
+    // entry on the edge that EX trains it, IF sees the pre-update value.
     assign pred_taken_o = counters[lookup_idx][CTR_W-1];
 
     always_ff @(posedge clk) begin
         if (rst) begin
+            // Synchronous reset sets every counter to weakly not taken (01).
             for (int i = 0; i < ENTRIES; i++)
                 counters[i] <= CTR_RESET;
         end else if (upd_valid_i) begin
+            // Taken moves toward 11 and not taken toward 00. The endpoint
+            // checks prevent wraparound and preserve the strongest states.
             if (upd_taken_i) begin
                 if (counters[upd_idx] != CTR_MAX)
                     counters[upd_idx] <= counters[upd_idx] + ctr_t'(1);
