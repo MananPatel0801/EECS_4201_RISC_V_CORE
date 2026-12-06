@@ -17,3 +17,6 @@ rv_core_show*.svg
 Thumbs.db
 .vscode/
 *.swp
+
+# verif/scripts/run_matrix.sh output
+results/
