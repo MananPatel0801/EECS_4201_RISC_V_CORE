@@ -38,14 +38,9 @@ example, share a counter in the default configuration. Branches with opposing
 biases can undo each other's training. Increasing the table size uses more
 storage and can reduce index collisions.
 
-| Setting | Default | Effect |
-| --- | --- | --- |
-| `BP_BHT_ENTRIES` | `32` | Sets `bp_pkg::BHT_ENTRIES`, which the top level passes to `bht.ENTRIES`. Use a positive power of two, including one. |
-| `BP_USE_GSHARE` | `0` | Selects the BHT as the conditional direction source. Setting it to `1` selects Gshare at build time. |
-| `BP_ENABLE` | `1` | Enables fetch predictions. Setting it to `0` makes fetch proceed sequentially until EX redirects it. |
-
-[`bp_pkg.sv`](../code/bp_pkg.sv) defines the build settings and the fixed
-two-bit counter encoding.
+[`bp_pkg.sv`](../code/bp_pkg.sv) defines the fixed two-bit counter encoding.
+See the [predictor configuration reference](predictor_configuration.md) for
+build settings, supported sizes, and comparison commands.
 
 ## Fetch, resolution, and training
 
