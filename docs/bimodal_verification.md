@@ -70,6 +70,4 @@ successfully after an architectural failure or timeout.
   sensitive to speculative fetches. The documented Make targets also omit
   `--assert`. A passing result covers the testbench checks that ran.
 
-See the [Bimodal design](bimodal_predictor.md) for the predictor interface
-and [performance analysis](bimodal_performance.md) for the reported benchmark
-comparison.
+See the [Bimodal design](bimodal_predictor.md) for the predictor interface.
