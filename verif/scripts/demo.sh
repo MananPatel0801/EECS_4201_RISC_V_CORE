@@ -2,7 +2,7 @@
 # Branch predictor demo. Builds one config at a time (they share verif/obj_dir),
 # with `make clean` before each, and prints side-by-side tables.
 # Usage: verif/scripts/demo.sh [--trace]
-#   (no option)  four comparison tables, about a minute
+#   (no option)  three comparison tables, about a minute
 #   --trace      per-cycle trace of helpers (cycles 58-100), RAS off then on. Before
 #                cycle 63 the BTB is still cold and both runs are identical; at 63
 #                the first return is fetched.
@@ -69,7 +69,6 @@ table() {
 
 QSORT="$TESTS/stage4-extended/qsort.x"
 HELPERS="$TESTS/stage4-extended/helpers.x"
-PATTERN="$TESTS/stage4-benchmarks/bp_pattern.x"
 LOOP="$TESTS/stage4-benchmarks/bp_loop.x"
 
 if [ "$TRACE" = 1 ]; then
@@ -83,14 +82,12 @@ if [ "$TRACE" = 1 ]; then
     exit 0
 fi
 
-echo "building and running 5 configs, one at a time..."
+echo "building and running 4 configs, one at a time..."
 build 0 "-DBP_ENABLE=0";                      measure qsort_off "$QSORT"
 build 0 "-DBP_RAS_ENABLE=0";                  measure qsort_bhtbtb "$QSORT"; measure helpers_noras "$HELPERS"
-build 0 "";                                   measure helpers_ras "$HELPERS"; measure pattern_bimodal "$PATTERN"; measure loop_wf0 "$LOOP"
-build 0 "-DBP_USE_GSHARE=1 -DBP_GHR_BITS=2";  measure pattern_gshare "$PATTERN"
+build 0 "";                                   measure helpers_ras "$HELPERS"; measure loop_wf0 "$LOOP"
 build 1 "";                                   measure loop_wf1 "$LOOP"
 
 table "a) qsort, WF_EN=0"          qsort_off "predictor off"        qsort_bhtbtb "BHT+BTB"
 table "b) helpers, WF_EN=0"        helpers_noras "RAS off (BHT+BTB)" helpers_ras "RAS on"
-table "c) bp_pattern, WF_EN=0"     pattern_bimodal "bimodal (default)" pattern_gshare "gshare, 2-bit history"
-table "d) bp_loop, default predictor" loop_wf0 "WF_EN=0"            loop_wf1 "WF_EN=1"
+table "c) bp_loop, default predictor" loop_wf0 "WF_EN=0"            loop_wf1 "WF_EN=1"

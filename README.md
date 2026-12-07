@@ -26,7 +26,6 @@ The following files are present in the `code` directory:
 ## Stage 4 Bimodal predictor
 
 - [Design](docs/bimodal_predictor.md) — Counter behavior, PC indexing, configuration, and pipeline integration.
-- [Performance analysis](docs/bimodal_performance.md) — Reported benchmark results for Bimodal, Gshare, and prediction disabled.
 - [Verification guide](docs/bimodal_verification.md) — Commands for the standalone testbench, parameter sweep, and directed tests, with guidance on reading results.
 
 ## Write-first register file switch

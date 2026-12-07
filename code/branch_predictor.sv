@@ -19,13 +19,9 @@
  * updates happen on the rising clock edge, and a lookup of an entry being
  * updated in the same cycle sees the old value (bp_pkg read-old rule).
  *
- * Direction for conditional branches comes from the BHT, or from gshare
- * when bp_pkg::USE_GSHARE = 1 (-DBP_USE_GSHARE=1). gshare is only built
- * when it is selected; the BHT is always built.
- *
  * Prediction rule (from bp_pkg):
  *   BTB miss                    -> not taken, fetch goes to PC + 4
- *   BTB hit, BR_COND            -> taken = BHT/gshare counter MSB, target = BTB
+ *   BTB hit, BR_COND            -> taken = BHT counter MSB, target = BTB
  *   BTB hit, BR_JAL / BR_JALR   -> taken, target = BTB
  *   BTB hit, BR_RET, RAS valid  -> taken, target = RAS top
  *   BTB hit, BR_RET, RAS empty  -> taken, target = BTB (the last return
@@ -48,9 +44,6 @@ module branch_predictor
 
     // ---------- Table outputs (IF) ---------- //
     logic        bht_taken;
-    logic        gsh_taken;
-    ghr_t        gsh_ghr;     // history gshare used for this lookup
-    logic        dir_taken;   // direction from whichever predictor is selected
     logic        btb_hit;
     logic [31:0] btb_target;
     br_kind_e    btb_kind;
@@ -90,38 +83,6 @@ module branch_predictor
         .upd_taken_i  (x_upd_i.taken)
     );
 
-    // gshare is only built when it predicts (USE_GSHARE = 1). Its history
-    // length is checked against the table size only then, so BHT-only builds
-    // can use any BHT_ENTRIES. It trains on the same resolved conditional
-    // branches as the BHT. upd_ghr_i is the history this branch was looked up
-    // with, carried down the pipeline in bp_pred_t.ghr and sent back in
-    // bp_update_t.ghr.
-    generate
-        if (USE_GSHARE) begin : g_gshare
-            gshare #(
-                .ENTRIES(BHT_ENTRIES),
-                .HIST   (GHR_BITS)
-            ) gshare1 (
-                .clk          (clk),
-                .rst          (rst),
-                .lookup_pc_i  (f_pc_i),
-                .pred_taken_o (gsh_taken),
-                .ghr_o        (gsh_ghr),
-                .upd_valid_i  (bht_upd_valid),
-                .upd_pc_i     (x_upd_i.pc),
-                .upd_taken_i  (x_upd_i.taken),
-                .upd_ghr_i    (x_upd_i.ghr)
-            );
-        end else begin : g_no_gshare
-            assign gsh_taken = 1'b0;
-            assign gsh_ghr   = '0;
-        end
-    endgenerate
-
-    // Direction predictor for conditional branches: the BHT (bimodal) by
-    // default, gshare with USE_GSHARE = 1.
-    assign dir_taken = USE_GSHARE ? gsh_taken : bht_taken;
-
     btb #(
         .ENTRIES(BTB_ENTRIES),
         .TAG_W  (BTB_TAG_BITS)
@@ -153,13 +114,12 @@ module branch_predictor
     // ---------- Combine into one prediction (IF) ---------- //
     always_comb begin : predict
         // Default: not taken, fetch falls through to PC + 4.
-        f_pred_o     = '0;
-        f_pred_o.ghr = gsh_ghr;   // carried to EX so gshare trains this index
+        f_pred_o = '0;
         if (BP_EN && btb_hit) begin
             f_pred_o.hit = 1'b1;
             unique case (btb_kind)
                 BR_COND: begin
-                    f_pred_o.taken  = dir_taken;
+                    f_pred_o.taken  = bht_taken;
                     f_pred_o.target = btb_target;
                 end
                 BR_JAL, BR_JALR: begin

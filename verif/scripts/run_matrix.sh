@@ -2,7 +2,7 @@
 # Predictor / register-file matrix. Configs run strictly one at a time (they
 # share verif/obj_dir), with `make clean` before each.
 # Usage: verif/scripts/run_matrix.sh [--quick] [--only=<group>] [competition_dir]
-#   --quick          main matrix only (no RAS depth or gshare history sweeps)
+#   --quick          main matrix only (no RAS depth sweep)
 #   --only=<group>   main matrix for one group: competition, stage4 (includes
 #                    branch-6), new-branch or new-ras
 #   competition_dir  folder of competition .x files; skipped if absent
@@ -113,12 +113,10 @@ for wf in 0 1; do
     run_config main bp-off     "$wf" "-DBP_ENABLE=0"
     run_config main bht-btb    "$wf" "-DBP_RAS_ENABLE=0"
     run_config main bht-btb-ras "$wf" ""
-    run_config main gshare-h2  "$wf" "-DBP_USE_GSHARE=1 -DBP_GHR_BITS=2"
 done
 if [ "$QUICK" = 0 ]; then
     # ras.sv only accepts powers of two, so depth 6 is reported as BUILD_FAIL.
     for d in 2 4 6 8 16; do run_config ras-depth "depth-$d" 0 "-DBP_RAS_DEPTH=$d"; done
-    for h in 0 1 2 3 4 5; do run_config gshare-hist "hist-$h" 0 "-DBP_USE_GSHARE=1 -DBP_GHR_BITS=$h"; done
 fi
 make -s clean -C "$VERIF" > /dev/null
 rm -rf "$OUT/run"
