@@ -60,8 +60,8 @@ Writes `results/<timestamp>/matrix.csv` (one row per test) and `matrix.md`
 checkout. `competition_dir` is a local folder of competition `.x` files and is
 skipped if absent.
 
-- Main matrix: `WF_EN` 0/1 x predictor off, BHT+BTB, BHT+BTB+RAS, gshare (2-bit history)
-- Sweeps at `WF_EN=0`: RAS depth 2/4/6/8/16 and gshare history 0-5 (`--quick` skips these)
+- Main matrix: `WF_EN` 0/1 x predictor off, BHT+BTB, BHT+BTB+RAS
+- Sweep at `WF_EN=0`: RAS depth 2/4/6/8/16 (`--quick` skips it)
 - `--only=competition|stage4|new-branch|new-ras` runs the main matrix for one group
 
 `ras.sv` only accepts power-of-two depths, so depth 6 is listed as not built.
