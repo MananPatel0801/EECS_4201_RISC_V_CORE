@@ -89,7 +89,7 @@
   `define BP_BTB_ENTRIES 32
 `endif
 `ifndef BP_BTB_TAG_BITS
-  `define BP_BTB_TAG_BITS 8
+  `define BP_BTB_TAG_BITS 25
 `endif
 `ifndef BP_RAS_DEPTH
   `define BP_RAS_DEPTH 4
