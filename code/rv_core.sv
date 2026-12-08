@@ -80,7 +80,8 @@ module rv_core
                                     // when f_redirect is low)
     logic f_redirect;               // fetch1 loads f_next_pc as-is
     logic [DWIDTH-1:0] f_insn;
-    bp_pred_t f_pred;               // prediction for the instruction at pc
+    bp_pred_t f_pred_raw;           // predictor output for pc (BTB/BHT/RAS)
+    bp_pred_t f_pred;               // prediction fetch acts on (after pre-decode)
     logic [AWIDTH-1:0] x_target;    // resolved next PC, driven in execute
 
     // Branch predictor: looks up the PC being fetched. x_upd carries the
@@ -91,9 +92,28 @@ module rv_core
         .clk      (clk),
         .rst      (reset),
         .f_pc_i   (pc),
-        .f_pred_o (f_pred),
+        .f_pred_o (f_pred_raw),
         .x_upd_i  (x_upd)
     );
+
+    // Pre-decode: the instruction memory read is combinational, so the
+    // fetched instruction is known in the same cycle as the BTB lookup.
+    // Only a branch, JAL or JALR may follow a prediction. Any other
+    // instruction that hits the BTB (an alias) falls through to pc + 4
+    // instead of jumping to another instruction's target. With
+    // PREDECODE_EN = 0 fetch uses the predictor output unchanged.
+    logic f_is_cf;
+    assign f_is_cf = (f_insn[6:0] == `B_TYPE) ||
+                     (f_insn[6:0] == `J_TYPE) ||
+                     (f_insn[6:0] == `I_TYPE_JALR);
+
+    always_comb begin : predecode
+        f_pred = f_pred_raw;
+        if (PREDECODE_EN && !f_is_cf) begin
+            f_pred.taken = 1'b0;
+            f_pred.hit   = 1'b0;
+        end
+    end
 
     // Next-PC select, in priority order:
     // 1) execute redirects (the instruction being fetched is on the wrong

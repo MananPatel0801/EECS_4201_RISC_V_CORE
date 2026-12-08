@@ -100,6 +100,9 @@
 `ifndef BP_RAS_ENABLE
   `define BP_RAS_ENABLE 1
 `endif
+`ifndef BP_PREDECODE
+  `define BP_PREDECODE 1
+`endif
 
 package bp_pkg;
 
@@ -110,6 +113,7 @@ package bp_pkg;
   parameter int unsigned RAS_DEPTH    = `BP_RAS_DEPTH;     // power of two, at least 2
   parameter bit          BP_EN        = `BP_ENABLE;        // 0 = Stage 2 behaviour
   parameter bit          RAS_EN       = `BP_RAS_ENABLE;    // 0 = returns predicted from the BTB only
+  parameter bit          PREDECODE_EN = `BP_PREDECODE;     // 1 = fetch only follows a prediction for a branch/JAL/JALR
 
   // ---------------- Derived widths ----------------
   localparam int unsigned BHT_IDX_W = $clog2(BHT_ENTRIES);
