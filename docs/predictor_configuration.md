@@ -11,9 +11,10 @@ or synthesis resources.
 | `BP_ENABLE` | 1 | `0` or `1`. At `0`, fetch proceeds sequentially until EX redirects it. Predictor update enables remain driven by EX outcomes. |
 | `BP_BHT_ENTRIES` | 32 | Positive power of two. One entry uses index zero. The chosen word-PC index must fit within the 30 available bits. |
 | `BP_BTB_ENTRIES` | 32 | Power of two, at least two, subject to the tag/index width limit below. |
-| `BP_BTB_TAG_BITS` | 8 | At least one, with `$clog2(BP_BTB_ENTRIES) + BP_BTB_TAG_BITS + 2 <= 32`. |
+| `BP_BTB_TAG_BITS` | `30 - $clog2(BP_BTB_ENTRIES)` (25 at 32 entries) | At least one, with `$clog2(BP_BTB_ENTRIES) + BP_BTB_TAG_BITS + 2 <= 32`. The default covers all of PC[31:2], so BTB entries never alias. A smaller value saves storage but lets PCs that share index and tag bits use each other's entry. |
 | `BP_RAS_DEPTH` | 4 | Power of two, at least two. |
 | `BP_RAS_ENABLE` | 1 | `0` or `1`. At `0`, a predicted return uses its BTB target. The RTL still instantiates and updates the stack. |
+| `BP_PREDECODE` | 1 | `0` or `1`. At `1`, fetch checks the fetched opcode and follows a prediction only for a branch, JAL or JALR; any other instruction falls through to PC + 4 even on a BTB hit. At `0`, fetch uses the predictor output unchanged. |
 | `WF_EN` | 1 | Use `0` or `1`. At `1`, decode can read a matching same-cycle WB value. At `0`, the core stalls decode on that match. |
 
 [`bp_pkg.sv`](../code/bp_pkg.sv) · [`constants.svh`](../code/constants.svh) ·
