@@ -25,8 +25,10 @@
  * Address split (instructions are 4-byte aligned, so PC[1:0] is ignored):
  *   index = pc[IDX_W+1 : 2]
  *   tag   = pc[IDX_W+TAG_W+1 : IDX_W+2]
- * The tag is partial, so two PCs that share index and tag bits alias. That
- * only costs a mispredict: execute checks every prediction.
+ * By default (bp_pkg) TAG_W = 30 - IDX_W, so index + tag cover all of
+ * PC[31:2] and two different PCs can never share an entry. A narrower
+ * TAG_W makes PCs that share index and tag bits alias; that only costs a
+ * mispredict, since execute checks every prediction.
  */
 `include "bp_pkg.sv"
 

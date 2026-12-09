@@ -89,7 +89,7 @@
   `define BP_BTB_ENTRIES 32
 `endif
 `ifndef BP_BTB_TAG_BITS
-  `define BP_BTB_TAG_BITS 8
+  `define BP_BTB_TAG_BITS (30 - $clog2(`BP_BTB_ENTRIES))
 `endif
 `ifndef BP_RAS_DEPTH
   `define BP_RAS_DEPTH 4
@@ -100,16 +100,20 @@
 `ifndef BP_RAS_ENABLE
   `define BP_RAS_ENABLE 1
 `endif
+`ifndef BP_PREDECODE
+  `define BP_PREDECODE 1
+`endif
 
 package bp_pkg;
 
   // ---------------- Sizes ----------------
   parameter int unsigned BHT_ENTRIES  = `BP_BHT_ENTRIES;   // power of two
   parameter int unsigned BTB_ENTRIES  = `BP_BTB_ENTRIES;   // power of two
-  parameter int unsigned BTB_TAG_BITS = `BP_BTB_TAG_BITS;  // partial tag width
+  parameter int unsigned BTB_TAG_BITS = `BP_BTB_TAG_BITS;  // tag width; default covers all of PC[31:2] (no aliasing)
   parameter int unsigned RAS_DEPTH    = `BP_RAS_DEPTH;     // power of two, at least 2
   parameter bit          BP_EN        = `BP_ENABLE;        // 0 = Stage 2 behaviour
   parameter bit          RAS_EN       = `BP_RAS_ENABLE;    // 0 = returns predicted from the BTB only
+  parameter bit          PREDECODE_EN = `BP_PREDECODE;     // 1 = fetch only follows a prediction for a branch/JAL/JALR
 
   // ---------------- Derived widths ----------------
   localparam int unsigned BHT_IDX_W = $clog2(BHT_ENTRIES);
